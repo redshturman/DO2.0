@@ -1,6 +1,6 @@
 # Starfall Drift
 
-An original offline, single-player top-down space combat game for the browser (HTML Canvas, plain JavaScript, no dependencies).
+An original offline, single-player 2D top-down space combat game for the browser (HTML Canvas, plain JavaScript, no dependencies).
 
 ## Run
 
