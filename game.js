@@ -144,8 +144,10 @@ player.hp = stat.maxHp(); player.sh = stat.maxSh();
 function resize() { cv.width = innerWidth; cv.height = innerHeight; }
 addEventListener('resize', resize); resize();
 const toWorld = (sx, sy) => ({ x: sx + cam.x, y: sy + cam.y });
+let holding = false;
 cv.addEventListener('mousemove', e => { mouse.x = e.offsetX; mouse.y = e.offsetY; });
 cv.addEventListener('mousedown', e => {
+  mouse.x = e.offsetX; mouse.y = e.offsetY;
   initAudio();
   if (hangarOpen || player.dead) return;
   // hotbar click
@@ -159,10 +161,11 @@ cv.addEventListener('mousedown', e => {
   if (e.offsetX >= mm.x && e.offsetX <= mm.x + mm.w && e.offsetY >= mm.y && e.offsetY <= mm.y + mm.h) {
     player.tx = (e.offsetX - mm.x) / mm.w * W; player.ty = (e.offsetY - mm.y) / mm.h * H; player.manual = true; return;
   }
-  player.manual = true;
+  player.manual = true; holding = true;
   player.tx = Math.max(0, Math.min(W, p.x)); player.ty = Math.max(0, Math.min(H, p.y));
-  effects.push({ x: player.tx, y: player.ty, t: 0.5, kind: 'ping' });
 });
+addEventListener('mouseup', () => { holding = false; });
+addEventListener('blur', () => { holding = false; });
 addEventListener('keydown', e => {
   initAudio();
   const k = e.key.toLowerCase();
@@ -198,6 +201,31 @@ function usePortal() {
 // ---------- hangar ----------
 const hEl = document.getElementById('hangar');
 document.getElementById('hclose').onclick = () => toggleHangar();
+document.getElementById('hexport').onclick = () => {
+  const blob = new Blob([JSON.stringify(save, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'starfall-drift-save.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  say('Save exported');
+};
+const hfile = document.getElementById('hfile');
+document.getElementById('himport').onclick = () => hfile.click();
+hfile.onchange = () => {
+  const f = hfile.files[0]; hfile.value = '';
+  if (!f) return;
+  f.text().then(txt => importSave(JSON.parse(txt))).catch(() => say('Import failed: not a valid save file'));
+};
+function importSave(d) {
+  if (!d || typeof d !== 'object' || typeof d.credits !== 'number' || !SHIPS[d.ship] || !MAPS[d.map]) throw new Error('bad save');
+  const next = Object.assign({}, defaultSave, d, { up: Object.assign({}, defaultSave.up, d.up) });
+  for (const k of Object.keys(save)) delete save[k];
+  Object.assign(save, next);
+  if (!save.quest || !ENEMY_TYPES[save.quest.type]) newQuest();
+  loadMap(save.map, 400, 1500);
+  player.hp = stat.maxHp(); player.sh = stat.maxSh();
+  persist(); renderHangar(); say('Save imported');
+}
 function toggleHangar() {
   hangarOpen = !hangarOpen;
   hEl.classList.toggle('hidden', !hangarOpen);
@@ -235,6 +263,14 @@ function renderHangar() {
 
 // ---------- update ----------
 function addText(x, y, s, c) { texts.push({ x, y, s, c, t: 1 }); }
+// Demilitarized zones: around portals and the repair station. No weapons fire in or into them.
+const DMZ_PORTAL_R = 150;
+function dmzZones() {
+  const z = map().portals.map(p => ({ x: p.x, y: p.y, r: DMZ_PORTAL_R }));
+  if (save.map === 0) z.push(STATION);
+  return z;
+}
+const inDMZ = (x, y, pad = 0) => dmzZones().some(z => Math.hypot(x - z.x, y - z.y) < z.r + pad);
 function damagePlayer(d) {
   player.lastHit = 0;
   const s = Math.min(player.sh, d * 0.7); player.sh -= s; player.hp -= d - s;
@@ -248,6 +284,11 @@ function update(dt) {
   player.cdQ = Math.max(0, player.cdQ - dt); player.cdE = Math.max(0, player.cdE - dt); player.boost = Math.max(0, player.boost - dt);
   if (player.dead) { player.dead -= dt; if (player.dead <= 0) respawn(); return; }
   // movement
+  if (holding && !hangarOpen) {
+    const hp = toWorld(mouse.x, mouse.y);
+    player.manual = true;
+    player.tx = Math.max(0, Math.min(W, hp.x)); player.ty = Math.max(0, Math.min(H, hp.y));
+  }
   const dx = player.tx - player.x, dy = player.ty - player.y, dist = Math.hypot(dx, dy);
   let tgt = player.target && enemies.includes(player.target) ? player.target : (player.target = null);
   if (tgt) {
@@ -271,9 +312,11 @@ function update(dt) {
     player.sh = Math.min(stat.maxSh(), player.sh + stat.maxSh() * 0.15 * dt);
   }
   if (player.lastHit > 4) player.sh = Math.min(stat.maxSh(), player.sh + stat.maxSh() * 0.08 * dt);
-  // fire
+  // fire (weapons are offline inside a demilitarized zone)
   player.cool -= dt;
-  if (tgt && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400 && player.cool <= 0) {
+  const safe = inDMZ(player.x, player.y);
+  if (safe && tgt && player.cool <= 0 && msgT <= 0 && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400) say('Demilitarized zone: weapons offline');
+  if (!safe && tgt && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400 && player.cool <= 0) {
     player.cool = 0.5;
     let mult = 1, ammo = AMMO[player.ammo];
     if (ammo.cost && save.credits >= ammo.cost) { save.credits -= ammo.cost; mult = ammo.mult; }
@@ -287,7 +330,7 @@ function update(dt) {
     drone.a += dt * 1.8;
     drone.x = player.x + Math.cos(drone.a) * 46; drone.y = player.y + Math.sin(drone.a) * 46;
     drone.cool -= dt;
-    if (tgt && drone.cool <= 0 && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400) {
+    if (tgt && drone.cool <= 0 && !safe && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400) {
       drone.cool = 0.8;
       bullets.push({ x: drone.x, y: drone.y, tx: tgt, dmg: stat.dmg() * 0.3 * (0.9 + Math.random() * 0.2), from: 'p', speed: 800, color: '#7dffb0' });
       tgt.aggro = true;
@@ -297,8 +340,8 @@ function update(dt) {
   for (const e of enemies) {
     const t = ENEMY_TYPES[e.type];
     const d = Math.hypot(player.x - e.x, player.y - e.y);
-    if (!e.aggro && d < 350) e.aggro = true;
-    if (e.aggro && d > 1200) e.aggro = false;
+    if (!e.aggro && d < 350 && !safe) e.aggro = true;
+    if (e.aggro && (d > 1200 || safe)) e.aggro = false;
     if (e.aggro) {
       e.angle = Math.atan2(player.y - e.y, player.x - e.x);
       if (t.ai === 'ram') {
@@ -325,6 +368,10 @@ function update(dt) {
       if (wd > 4) { e.angle = Math.atan2(e.wy - e.y, e.wx - e.x); e.x += Math.cos(e.angle) * 40 * dt; e.y += Math.sin(e.angle) * 40 * dt; }
     }
     e.x = Math.max(50, Math.min(W - 50, e.x)); e.y = Math.max(50, Math.min(H - 50, e.y));
+    for (const z of dmzZones()) {
+      const zd = Math.hypot(e.x - z.x, e.y - z.y);
+      if (zd < z.r) { const a = zd > 0.01 ? Math.atan2(e.y - z.y, e.x - z.x) : 0; e.x = z.x + Math.cos(a) * (z.r + 1); e.y = z.y + Math.sin(a) * (z.r + 1); }
+    }
   }
   // bullets
   for (const b of bullets) {
@@ -333,7 +380,7 @@ function update(dt) {
       b.done = true;
       if (b.from === 'p') {
         if (enemies.includes(b.tx)) { b.tx.hp -= b.dmg; b.tx.aggro = true; addText(b.tx.x, b.tx.y - 25, Math.round(b.dmg), '#ffe066'); burst(b.tx.x, b.tx.y, 5, b.color || '#ffee55', 120); sfx('hit'); }
-      } else if (!player.dead) damagePlayer(b.dmg);
+      } else if (!player.dead && !inDMZ(player.x, player.y)) damagePlayer(b.dmg);
     } else { b.x += (tx - b.x) / d * s; b.y += (ty - b.y) / d * s; }
   }
   bullets = bullets.filter(b => !b.done);
@@ -485,6 +532,12 @@ function render() {
     ctx.fillStyle = '#2b3448'; ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.fill();
     ctx.restore(); glow(x, y, 26, '90,255,200', .9);
     label('REPAIR STATION', x, y - r - 10, '#4dffb0', 'bold 13px system-ui');
+    label('DEMILITARIZED ZONE', x, y - r + 8, '#7dffd0', 'bold 11px system-ui');
+  }
+  for (const p of map().portals) {
+    glow(p.x, p.y, DMZ_PORTAL_R, '90,200,255', .07);
+    ctx.strokeStyle = '#7fe4ff77'; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.arc(p.x, p.y, DMZ_PORTAL_R, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    label('DEMILITARIZED ZONE', p.x, p.y + DMZ_PORTAL_R + 16, '#7fe4ff', 'bold 11px system-ui');
   }
   for (const p of map().portals) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -497,7 +550,6 @@ function render() {
     ctx.restore();
     label('→ ' + MAPS[p.to].name, p.x, p.y - 92, '#e3ccff', 'bold 13px system-ui');
   }
-  for (const f of effects) if (f.kind === 'ping') { ctx.strokeStyle = '#7fd0ff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(f.x, f.y, Math.max(2, 36 * f.t), 0, 7); ctx.stroke(); }
   for (const b of boxes) {
     glow(b.x, b.y, 24, '255,200,70', .5);
     ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(t);
@@ -617,6 +669,7 @@ function hud() {
     bar(cv.width / 2 - 120, 42, 240, e.hp / e.maxHp, '#d63c3c', 13);
     label(`${Math.max(0, Math.ceil(e.hp))} / ${e.maxHp}`, cv.width / 2, 53, '#fff', 'bold 11px system-ui');
   }
+  if (!player.dead && inDMZ(player.x, player.y)) label('DEMILITARIZED ZONE - weapons offline, you are safe', cv.width / 2, 66, '#7fe4ff', 'bold 14px system-ui');
   if (msgT > 0) label(msg, cv.width / 2, 96, '#ffd24a', 'bold 17px system-ui');
   if (player.dead) label('SHIP DESTROYED', cv.width / 2, cv.height / 2, '#ff6a6a', 'bold 34px system-ui');
   for (const p of map().portals) if (Math.hypot(p.x - player.x, p.y - player.y) < 120) label('Press J to jump to ' + MAPS[p.to].name, cv.width / 2, slotRect(0).y - 18, '#e3ccff', 'bold 16px system-ui');
