@@ -63,14 +63,16 @@ const AMMO = [
 const ENEMY_TYPES = {
   drone:  { name: 'Drone',  hp: 400,   dmg: 18,  speed: 120, cr: 60,   xp: 30,  r: 14, color: '#9be07a' },
   raider: { name: 'Raider', hp: 1500,  dmg: 55,  speed: 150, cr: 220,  xp: 110, r: 18, color: '#ffb347' },
+  stinger: { name: 'Stinger', hp: 600, dmg: 120, speed: 330, cr: 180, xp: 90, r: 12, color: '#5ad7ff', ai: 'ram' },
+  sniper: { name: 'Sniper', hp: 1800, dmg: 160, speed: 110, cr: 420, xp: 200, r: 18, color: '#e0e0ff', ai: 'sniper' },
   warden: { name: 'Warden', hp: 5000,  dmg: 140, speed: 130, cr: 900,  xp: 450, r: 26, color: '#ff5a7a' },
   overlord: { name: 'Overlord', hp: 30000, dmg: 320, speed: 100, cr: 8000, xp: 3000, r: 44, color: '#c14dff', respawn: 60000 },
 };
 const MAPS = [
   { name: 'Sector Alpha', color: '#0a1230', spawns: { drone: 16 }, portals: [{ x: 3700, y: 1500, to: 1, tx: 300, ty: 1500 }] },
-  { name: 'Sector Beta',  color: '#1a0f2e', spawns: { drone: 8, raider: 12 },
+  { name: 'Sector Beta',  color: '#1a0f2e', spawns: { drone: 6, raider: 10, stinger: 6, sniper: 3 },
     portals: [{ x: 300, y: 1500, to: 0, tx: 3600, ty: 1500 }, { x: 3700, y: 1500, to: 2, tx: 300, ty: 1500 }] },
-  { name: 'Sector Gamma', color: '#2a0d12', spawns: { raider: 10, warden: 8, overlord: 1 }, portals: [{ x: 300, y: 1500, to: 1, tx: 3600, ty: 1500 }] },
+  { name: 'Sector Gamma', color: '#2a0d12', spawns: { raider: 6, warden: 8, sniper: 4, stinger: 6, overlord: 1 }, portals: [{ x: 300, y: 1500, to: 1, tx: 3600, ty: 1500 }] },
 ];
 
 // ---------- state ----------
@@ -267,11 +269,22 @@ function update(dt) {
     if (e.aggro && d > 1200) e.aggro = false;
     if (e.aggro) {
       e.angle = Math.atan2(player.y - e.y, player.x - e.x);
-      if (d > 260) { e.x += Math.cos(e.angle) * t.speed * dt; e.y += Math.sin(e.angle) * t.speed * dt; }
-      e.cool -= dt;
-      if (d < 380 && e.cool <= 0) {
-        e.cool = 1.0;
-        bullets.push({ x: e.x, y: e.y, tx: player, dmg: t.dmg, from: 'e', speed: 600 });
+      if (t.ai === 'ram') {
+        e.x += Math.cos(e.angle) * t.speed * dt; e.y += Math.sin(e.angle) * t.speed * dt;
+        if (d < 30 && !player.dead) { damagePlayer(t.dmg); e.hp = 0; e.rammed = true; }
+      } else if (t.ai === 'sniper') {
+        // keeps its distance: backs off when too close, shoots from long range
+        const dir = d < 450 ? -1 : d > 520 ? 1 : 0;
+        e.x += Math.cos(e.angle) * t.speed * dt * dir; e.y += Math.sin(e.angle) * t.speed * dt * dir;
+        e.cool -= dt;
+        if (d < 600 && e.cool <= 0) { e.cool = 2.5; bullets.push({ x: e.x, y: e.y, tx: player, dmg: t.dmg, from: 'e', speed: 900 }); }
+      } else {
+        if (d > 260) { e.x += Math.cos(e.angle) * t.speed * dt; e.y += Math.sin(e.angle) * t.speed * dt; }
+        e.cool -= dt;
+        if (d < 380 && e.cool <= 0) {
+          e.cool = 1.0;
+          bullets.push({ x: e.x, y: e.y, tx: player, dmg: t.dmg, from: 'e', speed: 600 });
+        }
       }
     } else {
       e.wt -= dt;
@@ -293,6 +306,9 @@ function update(dt) {
   }
   bullets = bullets.filter(b => !b.done);
   // deaths
+  for (const e of enemies) if (e.hp <= 0 && e.rammed) { effects.push({ x: e.x, y: e.y, t: 0.6, kind: 'boom' }); burst(e.x, e.y, 20, '#5ad7ff', 200); sfx('boom'); if (player.target === e) player.target = null; }
+  for (const e of enemies) if (e.hp <= 0 && e.rammed) { const mp = save.map, ty = e.type; setTimeout(() => { if (enemies.length < 60 && save.map === mp) spawn(ty); }, 5000); }
+  enemies = enemies.filter(e => !(e.hp <= 0 && e.rammed));
   for (const e of enemies) if (e.hp <= 0) {
     const t = ENEMY_TYPES[e.type];
     save.credits += t.cr; save.xp += t.xp;
