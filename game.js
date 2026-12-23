@@ -15,7 +15,14 @@ const UPGRADES = [
   { key: 'laser',  name: 'Laser Damage', desc: '+10% damage / level', base: 300 },
   { key: 'hull',   name: 'Hull Plating', desc: '+10% hull & shield / level', base: 300 },
   { key: 'engine', name: 'Engines',      desc: '+5% speed / level',  base: 250 },
+  { key: 'mreload', name: 'Missile Reload', desc: '-7% missile cooldown / level', base: 400 },
 ];
+const MISSILES = [
+  { name: 'Rocket',  dmg: 300,  price: 60,  color: '#ffb36b' },
+  { name: 'Seeker',  dmg: 900,  price: 200, color: '#7fe4ff' },
+  { name: 'Warhead', dmg: 2500, price: 600, color: '#ff5ad2' },
+];
+const MISSILE_RANGE = 600, MISSILE_CAP = 99;
 const MAX_UP = 10;
 const STATION = { x: 400, y: 1500, r: 220 };
 
@@ -76,12 +83,20 @@ const MAPS = [
 ];
 
 // ---------- state ----------
-const defaultSave = { credits: 500, xp: 0, level: 1, ship: 0, owned: [0], up: { laser: 0, hull: 0, engine: 0 }, map: 0, quest: null, questsDone: 0 };
+const defaultSave = { credits: 500, xp: 0, level: 1, ship: 0, owned: [0], up: { laser: 0, hull: 0, engine: 0, mreload: 0 }, map: 0, quest: null, questsDone: 0, missiles: [5, 0, 0], missileType: 0 };
+// Fills in fields missing from older or imported saves; always returns copies so defaultSave is never mutated.
+function normSave(s) {
+  s.up = Object.assign({}, defaultSave.up, s.up);
+  const src = Array.isArray(s.missiles) ? s.missiles : defaultSave.missiles;
+  s.missiles = MISSILES.map((_, i) => Math.max(0, Math.min(MISSILE_CAP, Math.floor(Number(src[i]) || 0))));
+  if (!MISSILES[s.missileType]) s.missileType = 0;
+  return s;
+}
 let save;
-try { save = Object.assign({}, defaultSave, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { save = { ...defaultSave }; }
+try { save = normSave(Object.assign({}, defaultSave, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))); } catch (e) { save = normSave({ ...defaultSave }); }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
-const player = { x: 400, y: 1500, tx: 400, ty: 1500, angle: 0, hp: 0, sh: 0, target: null, cool: 0, lastHit: 0, dead: 0, ammo: 0, cdQ: 0, cdE: 0, boost: 0 };
+const player = { x: 400, y: 1500, tx: 400, ty: 1500, angle: 0, hp: 0, sh: 0, target: null, cool: 0, mcool: 0, lastHit: 0, dead: 0, ammo: 0, cdQ: 0, cdE: 0, boost: 0 };
 let enemies = [], bullets = [], effects = [], texts = [], boxes = [];
 const drone = { a: 0, x: 0, y: 0, cool: 0 };
 let stars = [];
@@ -96,8 +111,10 @@ const stat = {
   speed: () => SHIPS[save.ship].speed * (1 + 0.05 * save.up.engine),
   dmg: () => SHIPS[save.ship].dmg * (1 + 0.1 * save.up.laser) * (1 + 0.05 * (save.level - 1)),
   xpNeed: () => Math.floor(100 * Math.pow(1.5, save.level - 1)),
+  mcool: () => 8 * Math.pow(0.93, save.up.mreload),
 };
 const say = (t) => { msg = t; msgT = 3; };
+let attacking = false;
 // Missions: hunt N of a type; reward scales with the target's value. Next one is issued on completion.
 function newQuest() {
   const pool = Object.keys(ENEMY_TYPES).filter(k => k !== 'overlord' && MAPS.some((m, i) => m.spawns[k] && i <= Math.floor((save.level - 1) / 3)));
@@ -155,7 +172,7 @@ cv.addEventListener('mousedown', e => {
   if (hit >= 0) { dispatchEvent(new KeyboardEvent('keydown', { key: SLOTS[hit].key })); return; }
   const p = toWorld(e.offsetX, e.offsetY);
   const en = enemies.find(o => Math.hypot(o.x - p.x, o.y - p.y) < ENEMY_TYPES[o.type].r + 14);
-  if (en) { player.target = en; player.manual = false; return; }
+  if (en) { if (player.target !== en) attacking = false; player.target = en; return; }
   // minimap click
   const mm = miniRect();
   if (e.offsetX >= mm.x && e.offsetX <= mm.x + mm.w && e.offsetY >= mm.y && e.offsetY <= mm.y + mm.h) {
@@ -172,7 +189,10 @@ addEventListener('keydown', e => {
   if (k === 'm') { muted = !muted; say(muted ? 'Sound off' : 'Sound on'); }
   else if (k === 'h') toggleHangar();
   else if (k === 'j' && !hangarOpen) usePortal();
-  else if (k === 'escape') { player.target = null; if (hangarOpen) toggleHangar(); }
+  else if (k === 'escape') { player.target = null; attacking = false; if (hangarOpen) toggleHangar(); }
+  else if (k === 'control' && !e.repeat && !hangarOpen && !player.dead) toggleAttack();
+  else if (k === 'r' && !hangarOpen && !player.dead) fireMissile();
+  else if (k === 't' && !hangarOpen) { save.missileType = (save.missileType + 1) % MISSILES.length; persist(); say('Missile: ' + MISSILES[save.missileType].name); }
   else if (k === 'q' && !hangarOpen && !player.dead) {
     if (player.cdQ > 0) say(`Repair ready in ${Math.ceil(player.cdQ)}s`);
     else { player.cdQ = 30; player.hp = Math.min(stat.maxHp(), player.hp + stat.maxHp() * 0.4); addText(player.x, player.y - 40, 'REPAIR', '#4dff88'); sfx('ability'); burst(player.x, player.y, 16, '#4dff88', 120); }
@@ -182,8 +202,25 @@ addEventListener('keydown', e => {
     else { player.cdE = 25; player.boost = 6; addText(player.x, player.y - 40, 'OVERCHARGE', '#ff9a3c'); sfx('ability'); burst(player.x, player.y, 16, '#ff9a3c', 120); }
   }
   else if (k >= '1' && k <= '3') { player.ammo = +k - 1; say('Ammo: ' + AMMO[player.ammo].name + (AMMO[player.ammo].cost ? ` (${AMMO[player.ammo].cost} cr/shot)` : '')); }
-  else if (k === ' ') { e.preventDefault(); const n = nearestEnemy(); if (n) player.target = n; }
+  else if (k === ' ') { e.preventDefault(); const n = nearestEnemy(); if (n) { if (player.target !== n) attacking = false; player.target = n; } }
 });
+function toggleAttack() {
+  if (!player.target) { say('Select a target first'); return; }
+  attacking = !attacking;
+  say(attacking ? 'Attacking' : 'Attack stopped');
+}
+function fireMissile() {
+  const tgt = player.target;
+  const mt = MISSILES[save.missileType];
+  if (!tgt || !enemies.includes(tgt)) { say('Select a target first'); return; }
+  if (inDMZ(player.x, player.y)) { say('Demilitarized zone: weapons offline'); return; }
+  if (Math.hypot(tgt.x - player.x, tgt.y - player.y) > MISSILE_RANGE) { say('Target out of missile range'); return; }
+  if (save.missiles[save.missileType] <= 0) { say('No ' + mt.name + ' missiles left (buy in hangar)'); return; }
+  if (player.mcool > 0) { say(`Missile reloading ${Math.ceil(player.mcool)}s`); return; }
+  save.missiles[save.missileType]--; player.mcool = stat.mcool(); persist();
+  bullets.push({ x: player.x, y: player.y, tx: tgt, dmg: mt.dmg * (0.95 + Math.random() * 0.1), from: 'p', speed: 650, color: mt.color, missile: true });
+  tgt.aggro = true; sfx('ability'); burst(player.x, player.y, 8, mt.color, 90);
+}
 function nearestEnemy() {
   let b = null, bd = 1e9;
   for (const e of enemies) { const d = Math.hypot(e.x - player.x, e.y - player.y); if (d < bd) { bd = d; b = e; } }
@@ -218,7 +255,7 @@ hfile.onchange = () => {
 };
 function importSave(d) {
   if (!d || typeof d !== 'object' || typeof d.credits !== 'number' || !SHIPS[d.ship] || !MAPS[d.map]) throw new Error('bad save');
-  const next = Object.assign({}, defaultSave, d, { up: Object.assign({}, defaultSave.up, d.up) });
+  const next = normSave(Object.assign({}, defaultSave, d));
   for (const k of Object.keys(save)) delete save[k];
   Object.assign(save, next);
   if (!save.quest || !ENEMY_TYPES[save.quest.type]) newQuest();
@@ -259,6 +296,16 @@ function renderHangar() {
     b.onclick = () => { save.credits -= cost; save.up[u.key]++; persist(); renderHangar(); };
     d.appendChild(b); up.appendChild(d);
   });
+  const ms = document.getElementById('missiles'); ms.innerHTML = '';
+  MISSILES.forEach((m, i) => {
+    const d = document.createElement('div'); d.className = 'card';
+    d.innerHTML = `<b style="color:${m.color}">${m.name}</b>Damage ${m.dmg} · Stock ${save.missiles[i]}/${MISSILE_CAP}<br>`;
+    const b = document.createElement('button');
+    b.textContent = 'Buy 5 for ' + m.price * 5;
+    b.disabled = save.credits < m.price * 5 || save.missiles[i] >= MISSILE_CAP;
+    b.onclick = () => { save.credits -= m.price * 5; save.missiles[i] = Math.min(MISSILE_CAP, save.missiles[i] + 5); save.missileType = i; persist(); renderHangar(); };
+    d.appendChild(b); ms.appendChild(d);
+  });
 }
 
 // ---------- update ----------
@@ -294,12 +341,8 @@ function update(dt) {
   if (tgt) {
     const d = Math.hypot(tgt.x - player.x, tgt.y - player.y);
     if (player.manual && dist <= 4) player.manual = false;
-    if (!player.manual) {
-      if (d > 320) { player.tx = tgt.x; player.ty = tgt.y; }
-      else { player.tx = player.x; player.ty = player.y; }
-    }
     player.angle = Math.atan2(tgt.y - player.y, tgt.x - player.x);
-  }
+  } else attacking = false;
   if (dist > 4) {
     const s = Math.min(stat.speed() * dt, dist);
     player.x += dx / dist * s; player.y += dy / dist * s;
@@ -313,10 +356,10 @@ function update(dt) {
   }
   if (player.lastHit > 4) player.sh = Math.min(stat.maxSh(), player.sh + stat.maxSh() * 0.08 * dt);
   // fire (weapons are offline inside a demilitarized zone)
-  player.cool -= dt;
+  player.cool -= dt; player.mcool = Math.max(0, player.mcool - dt);
   const safe = inDMZ(player.x, player.y);
-  if (safe && tgt && player.cool <= 0 && msgT <= 0 && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400) say('Demilitarized zone: weapons offline');
-  if (!safe && tgt && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400 && player.cool <= 0) {
+  if (safe && attacking && tgt && player.cool <= 0 && msgT <= 0 && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400) say('Demilitarized zone: weapons offline');
+  if (attacking && !safe && tgt && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400 && player.cool <= 0) {
     player.cool = 0.5;
     let mult = 1, ammo = AMMO[player.ammo];
     if (ammo.cost && save.credits >= ammo.cost) { save.credits -= ammo.cost; mult = ammo.mult; }
@@ -330,7 +373,7 @@ function update(dt) {
     drone.a += dt * 1.8;
     drone.x = player.x + Math.cos(drone.a) * 46; drone.y = player.y + Math.sin(drone.a) * 46;
     drone.cool -= dt;
-    if (tgt && drone.cool <= 0 && !safe && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400) {
+    if (attacking && tgt && drone.cool <= 0 && !safe && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400) {
       drone.cool = 0.8;
       bullets.push({ x: drone.x, y: drone.y, tx: tgt, dmg: stat.dmg() * 0.3 * (0.9 + Math.random() * 0.2), from: 'p', speed: 800, color: '#7dffb0' });
       tgt.aggro = true;
@@ -571,9 +614,6 @@ function render() {
     label(et.name, e.x, e.y + et.r + 27, '#ff9c9c');
   }
   if (!player.dead) {
-    if (player.target && Math.hypot(player.target.x - player.x, player.target.y - player.y) <= 400) {
-      ctx.strokeStyle = '#7fd0ff22'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(player.x, player.y, 400, 0, 7); ctx.stroke();
-    }
     engine(player, 18, '90,190,255', t);
     if (player.boost > 0) glow(player.x, player.y, 48, '255,150,50', .5);
     if (player.lastHit < .25 && player.sh > 0) {
@@ -589,7 +629,7 @@ function render() {
   for (const b of bullets) {
     const d = Math.hypot(b.tx.x - b.x, b.tx.y - b.y) || 1, ux = (b.tx.x - b.x) / d, uy = (b.tx.y - b.y) / d;
     const len = Math.min(28, d), col = b.from === 'p' ? (b.color || '#ffee55') : '#ff4444';
-    for (const side of [-5, 5]) {
+    for (const side of (b.missile ? [0] : [-5, 5])) {
       const x = b.x - uy * side, y = b.y + ux * side;
       for (const [w, c] of [[6, col + '55'], [3, col], [1, '#fff']]) {
         ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ux * len, y + uy * len); ctx.stroke();
@@ -627,6 +667,7 @@ function meter(y, name, v, max, color) {
 const SLOTS = [
   { key: '1', name: 'Standard' }, { key: '2', name: 'Heavy' }, { key: '3', name: 'Elite' },
   { key: 'q', name: 'Repair', cd: () => player.cdQ, max: 30 }, { key: 'e', name: 'Overcharge', cd: () => player.cdE, max: 25 },
+  { key: 'r', name: 'Missile', cd: () => player.mcool, max: 8, missile: true }, { key: 't', name: 'Next' },
   { key: 'j', name: 'Jump' }, { key: 'h', name: 'Hangar' },
 ];
 // Centred; slides left to clear the minimap, or sits above it when there is no room beside it.
@@ -641,11 +682,17 @@ function hotbar() {
     panel(r.x, r.y, r.w, r.h);
     if (on) { ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); }
     if (i < 3) { ctx.fillStyle = AMMO[i].color; for (const dx of [-7, 5]) ctx.fillRect(r.x + r.w / 2 + dx, r.y + 14, 3, 22); }
-    else label({ q: '✚', e: '⚡', j: '◎', h: '⌂' }[sl.key], r.x + r.w / 2, r.y + 33, '#9fe0ff', '22px system-ui');
+    else if (sl.key === 'r') {
+      const mt = MISSILES[save.missileType];
+      ctx.fillStyle = mt.color; ctx.fillRect(r.x + r.w / 2 - 2, r.y + 12, 4, 20);
+      label('x' + save.missiles[save.missileType], r.x + r.w - 5, r.y + 13, '#ffd24a', 'bold 11px system-ui', 'right');
+      label(mt.name, r.x + r.w / 2, r.y + r.h - 6, mt.color, '10px system-ui');
+    }
+    else label({ q: '✚', e: '⚡', j: '◎', h: '⌂', t: '⟳' }[sl.key], r.x + r.w / 2, r.y + 33, '#9fe0ff', '22px system-ui');
     label(sl.key.toUpperCase(), r.x + 5, r.y + 13, '#fff', 'bold 11px system-ui', 'left');
-    label(sl.name, r.x + r.w / 2, r.y + r.h - 6, '#9fc4e0', '10px system-ui');
+    if (sl.key !== 'r') label(sl.name, r.x + r.w / 2, r.y + r.h - 6, '#9fc4e0', '10px system-ui');
     const cd = sl.cd ? sl.cd() : 0;
-    if (cd > 0) { ctx.fillStyle = '#000a'; ctx.fillRect(r.x, r.y, r.w, r.h * cd / sl.max); label(Math.ceil(cd) + 's', r.x + r.w / 2, r.y + 34, '#fff', 'bold 16px system-ui'); }
+    if (cd > 0) { const mx = sl.missile ? stat.mcool() : sl.max; ctx.fillStyle = '#000a'; ctx.fillRect(r.x, r.y, r.w, r.h * Math.min(1, cd / mx)); label(Math.ceil(cd) + 's', r.x + r.w / 2, r.y + 34, '#fff', 'bold 16px system-ui'); }
   });
 }
 function hud() {
@@ -669,8 +716,9 @@ function hud() {
     bar(cv.width / 2 - 120, 42, 240, e.hp / e.maxHp, '#d63c3c', 13);
     label(`${Math.max(0, Math.ceil(e.hp))} / ${e.maxHp}`, cv.width / 2, 53, '#fff', 'bold 11px system-ui');
   }
+  if (!player.dead && player.target && enemies.includes(player.target)) label(attacking ? 'ATTACKING (Ctrl to stop)' : 'Press Ctrl to attack', cv.width / 2, 80, attacking ? '#ff7a6a' : '#9fc4e0', 'bold 12px system-ui');
   if (!player.dead && inDMZ(player.x, player.y)) label('DEMILITARIZED ZONE - weapons offline, you are safe', cv.width / 2, 66, '#7fe4ff', 'bold 14px system-ui');
-  if (msgT > 0) label(msg, cv.width / 2, 96, '#ffd24a', 'bold 17px system-ui');
+  if (msgT > 0) label(msg, cv.width / 2, 100, '#ffd24a', 'bold 17px system-ui');
   if (player.dead) label('SHIP DESTROYED', cv.width / 2, cv.height / 2, '#ff6a6a', 'bold 34px system-ui');
   for (const p of map().portals) if (Math.hypot(p.x - player.x, p.y - player.y) < 120) label('Press J to jump to ' + MAPS[p.to].name, cv.width / 2, slotRect(0).y - 18, '#e3ccff', 'bold 16px system-ui');
   hotbar();
