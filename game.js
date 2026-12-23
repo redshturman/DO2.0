@@ -23,7 +23,7 @@ const MISSILES = [
   { name: 'Seeker',  dmg: 900,  price: 200, color: '#7fe4ff' },
   { name: 'Warhead', dmg: 2500, price: 600, color: '#ff5ad2' },
 ];
-const MISSILE_RANGE = 600, MISSILE_CAP = 99;
+const MISSILE_RANGE = 600;
 const MAX_UP = 10;
 const STATION = { x: 400, y: 3000, r: 220 };
 
@@ -110,12 +110,11 @@ const UNLOCKS = MAPS.filter(m => m.minLevel > 1).map(m => ({ lv: m.minLevel, tex
 let lvlBanner = { t: 0, lines: [] };
 
 // ---------- state ----------
-const defaultSave = { credits: 500, xp: 0, level: 1, ship: 0, owned: [0], up: { laser: 0, hull: 0, engine: 0, mreload: 0, repair: 0 }, map: 0, quest: null, questsDone: 0, missiles: [5, 0, 0], missileType: 0 };
+const defaultSave = { credits: 500, xp: 0, level: 1, ship: 0, owned: [0], up: { laser: 0, hull: 0, engine: 0, mreload: 0, repair: 0 }, map: 0, quest: null, questsDone: 0, missileType: 0 };
 // Fills in fields missing from older or imported saves; always returns copies so defaultSave is never mutated.
 function normSave(s) {
   s.up = Object.assign({}, defaultSave.up, s.up);
-  const src = Array.isArray(s.missiles) ? s.missiles : defaultSave.missiles;
-  s.missiles = MISSILES.map((_, i) => Math.max(0, Math.min(MISSILE_CAP, Math.floor(Number(src[i]) || 0))));
+  delete s.missiles;
   if (!MISSILES[s.missileType]) s.missileType = 0;
   return s;
 }
@@ -222,7 +221,7 @@ addEventListener('keydown', e => {
   else if (k === 'control' && !e.repeat && !hangarOpen && !player.dead) toggleAttack();
   else if (k >= '4' && k <= '6') {
     const i = +k - 4, mt = MISSILES[i];
-    save.missileType = i; persist(); say(`Missile: ${mt.name} (x${save.missiles[i]})`);
+    save.missileType = i; persist(); say(`Missile: ${mt.name} (${mt.price} cr/launch)`);
   }
   else if (k === 'q' && !hangarOpen && !player.dead) {
     if (player.cdQ > 0) say(`Repair ready in ${Math.ceil(player.cdQ)}s`);
@@ -241,11 +240,17 @@ function toggleAttack() {
   say(attacking ? 'Attacking' : 'Attack stopped');
 }
 // Fires the selected missile type automatically while attacking; same gating as lasers (target, range, not in a DMZ).
+// Each launch is charged in credits like ammo; if the credits are not enough, no missile is fired and a hint is shown.
+let noMissileHint = 0;
 function autoMissile(tgt) {
   const i = save.missileType, mt = MISSILES[i];
-  if (player.mcool > 0 || save.missiles[i] <= 0) return;
+  if (player.mcool > 0) return;
   if (Math.hypot(tgt.x - player.x, tgt.y - player.y) > MISSILE_RANGE) return;
-  save.missiles[i]--; player.mcool = stat.mcool(); persist();
+  if (save.credits < mt.price) {
+    if (performance.now() - noMissileHint > 4000) { noMissileHint = performance.now(); say(`Not enough credits for ${mt.name} missiles (${mt.price} cr)`); }
+    return;
+  }
+  save.credits -= mt.price; player.mcool = stat.mcool(); persist();
   bullets.push({ x: player.x, y: player.y, tx: tgt, dmg: mt.dmg * (0.95 + Math.random() * 0.1), from: 'p', speed: 650, color: mt.color, missile: true });
   tgt.aggro = true; sfx('ability'); burst(player.x, player.y, 8, mt.color, 90);
 }
@@ -325,16 +330,6 @@ function renderHangar() {
     b.disabled = lv >= MAX_UP || save.credits < cost;
     b.onclick = () => { save.credits -= cost; save.up[u.key]++; persist(); renderHangar(); };
     d.appendChild(b); up.appendChild(d);
-  });
-  const ms = document.getElementById('missiles'); ms.innerHTML = '';
-  MISSILES.forEach((m, i) => {
-    const d = document.createElement('div'); d.className = 'card';
-    d.innerHTML = `<b style="color:${m.color}">${m.name}</b>Damage ${m.dmg} · Stock ${save.missiles[i]}/${MISSILE_CAP}<br>`;
-    const b = document.createElement('button');
-    b.textContent = 'Buy 5 for ' + m.price * 5;
-    b.disabled = save.credits < m.price * 5 || save.missiles[i] >= MISSILE_CAP;
-    b.onclick = () => { save.credits -= m.price * 5; save.missiles[i] = Math.min(MISSILE_CAP, save.missiles[i] + 5); save.missileType = i; persist(); renderHangar(); };
-    d.appendChild(b); ms.appendChild(d);
   });
 }
 
@@ -730,7 +725,7 @@ function hotbar() {
     if (i < 3) { ctx.fillStyle = AMMO[i].color; for (const dx of [-7, 5]) ctx.fillRect(r.x + r.w / 2 + dx, r.y + 14, 3, 20); }
     else if (isM) {
       ctx.fillStyle = MISSILES[sl.m].color; ctx.fillRect(r.x + r.w / 2 - 2, r.y + 12, 4, 18);
-      label('x' + save.missiles[sl.m], r.x + r.w - 4, r.y + 13, '#ffd24a', 'bold 11px system-ui', 'right');
+      label(MISSILES[sl.m].price + 'cr', r.x + r.w - 4, r.y + 13, '#ffd24a', 'bold 10px system-ui', 'right');
     }
     else label({ q: '✚', e: '⚡', j: '◎', h: '⌂' }[sl.key], r.x + r.w / 2, r.y + 31, '#9fe0ff', '20px system-ui');
     label(sl.key.toUpperCase(), r.x + 5, r.y + 13, '#fff', 'bold 11px system-ui', 'left');
