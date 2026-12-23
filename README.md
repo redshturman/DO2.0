@@ -10,6 +10,17 @@ Open `index.html` in a browser, or serve the folder:
 npx serve .        # or: python -m http.server 8000
 ```
 
+## Deploy (Cloudflare Workers)
+
+The game is a static site, deployed with Workers Static Assets. `wrangler.jsonc` serves the repo root and `.assetsignore` keeps everything except `index.html`, `game.js` and `style.css` out of the upload.
+
+```
+npx wrangler login     # once
+npx wrangler deploy
+```
+
+Live: https://starfall-drift.jovefernandez.workers.dev
+
 ## Controls
 
 | Input | Action |
