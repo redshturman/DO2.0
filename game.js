@@ -27,12 +27,13 @@ const ENEMY_TYPES = {
   drone:  { name: 'Drone',  hp: 400,   dmg: 18,  speed: 120, cr: 60,   xp: 30,  r: 14, color: '#9be07a' },
   raider: { name: 'Raider', hp: 1500,  dmg: 55,  speed: 150, cr: 220,  xp: 110, r: 18, color: '#ffb347' },
   warden: { name: 'Warden', hp: 5000,  dmg: 140, speed: 130, cr: 900,  xp: 450, r: 26, color: '#ff5a7a' },
+  overlord: { name: 'Overlord', hp: 30000, dmg: 320, speed: 100, cr: 8000, xp: 3000, r: 44, color: '#c14dff', respawn: 60000 },
 };
 const MAPS = [
   { name: 'Sector Alpha', color: '#0a1230', spawns: { drone: 16 }, portals: [{ x: 3700, y: 1500, to: 1, tx: 300, ty: 1500 }] },
   { name: 'Sector Beta',  color: '#1a0f2e', spawns: { drone: 8, raider: 12 },
     portals: [{ x: 300, y: 1500, to: 0, tx: 3600, ty: 1500 }, { x: 3700, y: 1500, to: 2, tx: 300, ty: 1500 }] },
-  { name: 'Sector Gamma', color: '#2a0d12', spawns: { raider: 10, warden: 8 }, portals: [{ x: 300, y: 1500, to: 1, tx: 3600, ty: 1500 }] },
+  { name: 'Sector Gamma', color: '#2a0d12', spawns: { raider: 10, warden: 8, overlord: 1 }, portals: [{ x: 300, y: 1500, to: 1, tx: 3600, ty: 1500 }] },
 ];
 
 // ---------- state ----------
@@ -41,7 +42,7 @@ let save;
 try { save = Object.assign({}, defaultSave, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { save = { ...defaultSave }; }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
-const player = { x: 400, y: 1500, tx: 400, ty: 1500, angle: 0, hp: 0, sh: 0, target: null, cool: 0, lastHit: 0, dead: 0, ammo: 0 };
+const player = { x: 400, y: 1500, tx: 400, ty: 1500, angle: 0, hp: 0, sh: 0, target: null, cool: 0, lastHit: 0, dead: 0, ammo: 0, cdQ: 0, cdE: 0, boost: 0 };
 let enemies = [], bullets = [], effects = [], texts = [], boxes = [];
 let stars = [];
 for (let i = 0; i < 400; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, z: 0.2 + Math.random() * 0.8 });
@@ -106,6 +107,14 @@ addEventListener('keydown', e => {
   if (k === 'h') toggleHangar();
   else if (k === 'j' && !hangarOpen) usePortal();
   else if (k === 'escape') { player.target = null; if (hangarOpen) toggleHangar(); }
+  else if (k === 'q' && !hangarOpen && !player.dead) {
+    if (player.cdQ > 0) say(`Repair ready in ${Math.ceil(player.cdQ)}s`);
+    else { player.cdQ = 30; player.hp = Math.min(stat.maxHp(), player.hp + stat.maxHp() * 0.4); addText(player.x, player.y - 40, 'REPAIR', '#4dff88'); }
+  }
+  else if (k === 'e' && !hangarOpen && !player.dead) {
+    if (player.cdE > 0) say(`Overcharge ready in ${Math.ceil(player.cdE)}s`);
+    else { player.cdE = 25; player.boost = 6; addText(player.x, player.y - 40, 'OVERCHARGE', '#ff9a3c'); }
+  }
   else if (k >= '1' && k <= '3') { player.ammo = +k - 1; say('Ammo: ' + AMMO[player.ammo].name + (AMMO[player.ammo].cost ? ` (${AMMO[player.ammo].cost} cr/shot)` : '')); }
   else if (k === ' ') { e.preventDefault(); const n = nearestEnemy(); if (n) player.target = n; }
 });
@@ -173,6 +182,7 @@ function damagePlayer(d) {
 }
 function update(dt) {
   msgT -= dt;
+  player.cdQ = Math.max(0, player.cdQ - dt); player.cdE = Math.max(0, player.cdE - dt); player.boost = Math.max(0, player.boost - dt);
   if (player.dead) { player.dead -= dt; if (player.dead <= 0) respawn(); return; }
   // movement
   const dx = player.tx - player.x, dy = player.ty - player.y, dist = Math.hypot(dx, dy);
@@ -205,7 +215,7 @@ function update(dt) {
     let mult = 1, ammo = AMMO[player.ammo];
     if (ammo.cost && save.credits >= ammo.cost) { save.credits -= ammo.cost; mult = ammo.mult; }
     else if (ammo.cost) { player.ammo = 0; say('Out of credits for ammo - switched to Standard'); }
-    const dmg = stat.dmg() * mult * (0.9 + Math.random() * 0.2);
+    const dmg = stat.dmg() * mult * (player.boost > 0 ? 2 : 1) * (0.9 + Math.random() * 0.2);
     bullets.push({ x: player.x, y: player.y, tx: tgt, dmg, from: 'p', speed: 900, color: AMMO[player.ammo].color });
     tgt.aggro = true;
   }
@@ -253,8 +263,8 @@ function update(dt) {
       save.xp -= stat.xpNeed(); save.level++;
       player.hp = stat.maxHp(); player.sh = stat.maxSh(); say('Level up! Now level ' + save.level);
     }
-    const typ = e.type;
-    setTimeout(() => { if (enemies.length < 60) spawn(typ); }, 5000);
+    const typ = e.type, mapAtKill = save.map;
+    setTimeout(() => { if (enemies.length < 60 && save.map === mapAtKill) spawn(typ); }, t.respawn || 5000);
     e.dead = true; persist();
   }
   enemies = enemies.filter(e => !e.dead);
@@ -345,6 +355,9 @@ function hud() {
   ctx.fillStyle = '#0009'; ctx.fillRect(10, 126, 250, 20);
   ctx.fillStyle = '#b06bff'; ctx.fillRect(10, 126, 250 * save.xp / stat.xpNeed(), 20);
   ctx.fillStyle = '#fff'; ctx.fillText(`XP ${save.xp}/${stat.xpNeed()}`, 20, 141);
+  ctx.fillStyle = '#0009'; ctx.fillRect(10, 150, 250, 20);
+  ctx.fillStyle = '#fff'; ctx.font = '13px system-ui';
+  ctx.fillText(`[Q] Repair ${player.cdQ > 0 ? Math.ceil(player.cdQ) + 's' : 'ready'}   [E] Overcharge ${player.boost > 0 ? 'ACTIVE' : player.cdE > 0 ? Math.ceil(player.cdE) + 's' : 'ready'}`, 18, 165);
   ctx.fillStyle = '#9ab'; ctx.font = '12px system-ui';
   ctx.fillText('Click: move/target · Space: nearest · 1-3: ammo · J: portal · H: hangar', 12, cv.height - 12);
   if (player.target && enemies.includes(player.target)) {

@@ -21,11 +21,13 @@ npx serve .        # or: python -m http.server 8000
 | J | Jump through a nearby portal |
 | H | Open/close hangar |
 | 1 / 2 / 3 | Ammo: Standard (free), Heavy (x2 damage, 2 cr/shot), Elite (x3 damage, 5 cr/shot) |
+| Q | Repair: restore 40% hull (30 s cooldown) |
+| E | Overcharge: double laser damage for 6 s (25 s cooldown) |
 | Esc | Clear target / close hangar |
 
 ## Features
 
-- Three maps (Alpha → Beta → Gamma) connected by portals, with tougher NPCs deeper in.
+- Three maps (Alpha → Beta → Gamma) connected by portals, with tougher NPCs deeper in; Sector Gamma is guarded by the Overlord boss (30000 hull, big rewards, respawns after 60 s).
 - Credits and XP from kills; destroyed NPCs sometimes drop cargo boxes (fly over them to collect bonus credits before they vanish). levels boost hull and damage.
 - Hangar: buy/equip ships (Scout, Striker, Dreadnought) and upgrade lasers, hull and engines.
 - Minimap, shields that regenerate out of combat, a repair station on Sector Alpha (hull and shield refill inside the dashed ring), respawn on death (10% credit penalty).
