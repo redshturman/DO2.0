@@ -10,6 +10,9 @@ const SHIPS = [
   { name: 'Scout',      hp: 1000, speed: 220, dmg: 40,  price: 0,     color: '#4da3ff' },
   { name: 'Striker',    hp: 2500, speed: 260, dmg: 80,  price: 5000,  color: '#58e08a' },
   { name: 'Dreadnought',hp: 6000, speed: 240, dmg: 160, price: 25000, color: '#ff7a4d' },
+  { name: 'Corsair',    hp: 12000, speed: 270, dmg: 260, price: 60000, color: '#c58bff' },
+  { name: 'Warlord',    hp: 24000, speed: 250, dmg: 400, price: 150000, color: '#ffd24a' },
+  { name: 'Titan',      hp: 48000, speed: 260, dmg: 650, price: 400000, color: '#ff4d6a' },
 ];
 const UPGRADES = [
   { key: 'laser',  name: 'Laser Damage', desc: '+10% damage / level', base: 300 },
@@ -76,25 +79,32 @@ const ENEMY_TYPES = {
   warden: { name: 'Warden', hp: 5000,  dmg: 140, speed: 130, cr: 900,  xp: 450, r: 26, color: '#ff5a7a' },
   overlord: { name: 'Overlord', hp: 30000, dmg: 320, speed: 100, cr: 8000, xp: 3000, r: 44, color: '#c14dff', respawn: 60000 },
 };
-// Boss-tier variants are generated from the base NPC types: same behavior, bigger, tougher, far richer.
-const BOSS_TIER = { hp: 2, dmg: 2, reward: 6, size: 1.35 };
+// NPC classes: common (base table), boss and uber variants are generated from it with the same behavior, bigger, tougher, far richer.
+const NPC_CLASSES = [
+  null,
+  { id: 'boss', prefix: 'boss_', label: 'Boss', hp: 2, dmg: 2, reward: 6, size: 1.35, respawn: 12000 },
+  { id: 'uber', prefix: 'uber_', label: 'Uber', hp: 4, dmg: 3, reward: 20, size: 1.7, respawn: 20000 },
+];
 for (const k of Object.keys(ENEMY_TYPES)) {
   if (k === 'overlord') continue;
   const b = ENEMY_TYPES[k];
-  ENEMY_TYPES['boss_' + k] = { ...b, base: k, boss: true, name: 'Boss ' + b.name, hp: b.hp * BOSS_TIER.hp, dmg: b.dmg * BOSS_TIER.dmg,
-    cr: b.cr * BOSS_TIER.reward, xp: b.xp * BOSS_TIER.reward, r: Math.round(b.r * BOSS_TIER.size), respawn: 12000 };
+  NPC_CLASSES.forEach((c, tier) => {
+    if (!c) return;
+    ENEMY_TYPES[c.prefix + k] = { ...b, base: k, boss: true, tier, name: c.label + ' ' + b.name, hp: b.hp * c.hp, dmg: b.dmg * c.dmg,
+      cr: b.cr * c.reward, xp: b.xp * c.reward, r: Math.round(b.r * c.size), respawn: c.respawn };
+  });
 }
-const typeKey = (k, tier) => tier ? 'boss_' + k : k;
-// Sector table: tier 0 = base NPCs, tier 1 = boss variants of the same NPCs. Add a row to add a map.
+const typeKey = (k, tier) => tier ? NPC_CLASSES[tier].prefix + k : k;
+// Sector table: tier 0 = common NPCs, 1 = boss variants, 2 = uber variants of the same NPCs. Add a row to add a map.
 const SECTORS = [
   { name: 'Sector Alpha',   color: '#0a1230', minLevel: 1,  tier: 0, spawns: { drone: 48 } },
   { name: 'Sector Beta',    color: '#1a0f2e', minLevel: 3,  tier: 0, spawns: { drone: 18, raider: 30, stinger: 18, sniper: 9 } },
-  { name: 'Sector Gamma',   color: '#2a0d12', minLevel: 6,  tier: 0, spawns: { raider: 18, warden: 24, sniper: 12, stinger: 18 } },
-  { name: 'Sector Delta',   color: '#0d2a24', minLevel: 9,  tier: 0, spawns: { drone: 12, raider: 20, stinger: 18, sniper: 12, warden: 24, overlord: 1 } },
-  { name: 'Sector Epsilon', color: '#2a1f0a', minLevel: 12, tier: 1, spawns: { drone: 18, raider: 30, stinger: 18, sniper: 9 } },
-  { name: 'Sector Zeta',    color: '#101a3a', minLevel: 15, tier: 1, spawns: { raider: 18, warden: 24, sniper: 12, stinger: 18 } },
-  { name: 'Sector Eta',     color: '#2a0a28', minLevel: 18, tier: 1, spawns: { drone: 12, raider: 20, stinger: 18, sniper: 12, warden: 24 } },
-  { name: 'Sector Theta',   color: '#300a0a', minLevel: 21, tier: 1, spawns: { drone: 12, raider: 20, stinger: 18, sniper: 12, warden: 24 } },
+  { name: 'Sector Gamma',   color: '#2a0d12', minLevel: 5,  tier: 0, spawns: { raider: 18, warden: 24, sniper: 12, stinger: 18 } },
+  { name: 'Sector Delta',   color: '#0d2a24', minLevel: 7,  tier: 0, spawns: { drone: 12, raider: 20, stinger: 18, sniper: 12, warden: 24, overlord: 1 } },
+  { name: 'Sector Epsilon', color: '#2a1f0a', minLevel: 9,  tier: 1, spawns: { drone: 18, raider: 30, stinger: 18, sniper: 9 } },
+  { name: 'Sector Zeta',    color: '#101a3a', minLevel: 11, tier: 1, spawns: { raider: 18, warden: 24, sniper: 12, stinger: 18 } },
+  { name: 'Sector Eta',     color: '#2a0a28', minLevel: 13, tier: 2, spawns: { drone: 12, raider: 20, stinger: 18, sniper: 12, warden: 24 } },
+  { name: 'Sector Theta',   color: '#300a0a', minLevel: 15, tier: 2, spawns: { raider: 18, warden: 24, sniper: 12, stinger: 18 } },
 ];
 const MAPS = SECTORS.map((s, i) => {
   const spawns = {};
@@ -136,7 +146,7 @@ const stat = {
   maxSh: () => stat.maxHp() * 0.5,
   speed: () => SHIPS[save.ship].speed * (1 + 0.05 * save.up.engine),
   dmg: () => SHIPS[save.ship].dmg * (1 + 0.1 * save.up.laser) * (1 + 0.05 * (save.level - 1)),
-  xpNeed: () => Math.floor(100 * Math.pow(1.25, save.level - 1)),
+  xpNeed: () => Math.floor(100 * Math.pow(1.5, save.level - 1)),
   mcool: () => 8 * Math.pow(0.93, save.up.mreload),
   repairMult: () => 1 + 0.2 * save.up.repair,
 };
@@ -205,9 +215,9 @@ cv.addEventListener('mousedown', e => {
   // minimap click
   const mm = miniRect();
   if (e.offsetX >= mm.x && e.offsetX <= mm.x + mm.w && e.offsetY >= mm.y && e.offsetY <= mm.y + mm.h) {
-    player.tx = (e.offsetX - mm.x) / mm.w * W; player.ty = (e.offsetY - mm.y) / mm.h * H; player.manual = true; return;
+    player.tx = (e.offsetX - mm.x) / mm.w * W; player.ty = (e.offsetY - mm.y) / mm.h * H; player.manual = true; holding = 'mini'; return;
   }
-  player.manual = true; holding = true;
+  player.manual = true; holding = 'view';
   player.tx = Math.max(0, Math.min(W, p.x)); player.ty = Math.max(0, Math.min(H, p.y));
 });
 addEventListener('mouseup', () => { holding = false; });
@@ -359,9 +369,14 @@ function update(dt) {
   if (player.dead) { player.dead -= dt; if (player.dead <= 0) respawn(); return; }
   // movement
   if (holding && !hangarOpen) {
-    const hp = toWorld(mouse.x, mouse.y);
     player.manual = true;
-    player.tx = Math.max(0, Math.min(W, hp.x)); player.ty = Math.max(0, Math.min(H, hp.y));
+    if (holding === 'mini') {
+      const mm = miniRect(), cl = (v) => Math.max(0, Math.min(1, v));
+      player.tx = cl((mouse.x - mm.x) / mm.w) * W; player.ty = cl((mouse.y - mm.y) / mm.h) * H;
+    } else {
+      const hp = toWorld(mouse.x, mouse.y);
+      player.tx = Math.max(0, Math.min(W, hp.x)); player.ty = Math.max(0, Math.min(H, hp.y));
+    }
   }
   const dx = player.tx - player.x, dy = player.ty - player.y, dist = Math.hypot(dx, dy);
   let tgt = player.target && enemies.includes(player.target) ? player.target : (player.target = null);
@@ -651,9 +666,9 @@ function render() {
       ctx.restore();
     }
     drawHull(e.x, e.y, e.angle, et.r * 1.3, et.base || e.type, et.color);
-    if (et.boss) { glow(e.x, e.y, et.r * 2.4, '255,200,60', .28); ctx.strokeStyle = '#ffd24acc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y, et.r * 1.5, 0, 7); ctx.stroke(); }
+    if (et.boss) { const uber = et.tier === 2; glow(e.x, e.y, et.r * 2.4, uber ? '255,70,120' : '255,200,60', .3); ctx.strokeStyle = uber ? '#ff4d8acc' : '#ffd24acc'; ctx.lineWidth = uber ? 3 : 2; ctx.beginPath(); ctx.arc(e.x, e.y, et.r * 1.5, 0, 7); ctx.stroke(); if (uber) { ctx.beginPath(); ctx.arc(e.x, e.y, et.r * 1.8, 0, 7); ctx.stroke(); } }
     bar(e.x - 22, e.y + et.r + 10, 44, e.hp / e.maxHp, '#ff5252');
-    label(et.name, e.x, e.y + et.r + 27, et.boss ? '#ffd24a' : '#ff9c9c');
+    label(et.name, e.x, e.y + et.r + 27, et.tier === 2 ? '#ff7aa8' : et.boss ? '#ffd24a' : '#ff9c9c');
   }
   if (!player.dead) {
     engine(player, 18, '90,190,255', t);
@@ -766,7 +781,7 @@ function worldMap() {
     ctx.strokeStyle = here ? '#4dff88' : m.tier ? '#ffd24a' : '#7fa8d0'; ctx.lineWidth = here ? 3.5 : 2; ctx.strokeRect(x, y, nw, nh);
     if (m.tier) { ctx.strokeStyle = '#ffd24a66'; ctx.lineWidth = 1; ctx.strokeRect(x + 4, y + 4, nw - 8, nh - 8); }
     label(`${i + 1}. ${m.name.replace('Sector ', '')}`, c.x, y + 22, '#fff', 'bold 14px system-ui');
-    label(m.tier ? 'BOSS tier' : 'Standard NPCs', c.x, y + 38, m.tier ? '#ffd24a' : '#9fc4e0', '11px system-ui');
+    label(m.tier === 2 ? 'UBER tier' : m.tier ? 'BOSS tier' : 'Common NPCs', c.x, y + 38, m.tier === 2 ? '#ff7aa8' : m.tier ? '#ffd24a' : '#9fc4e0', '11px system-ui');
     label(locked ? `LOCKED - level ${m.minLevel}` : `Level ${m.minLevel}+`, c.x, y + 54, locked ? '#ff9c9c' : '#bff0ff', '11px system-ui');
     ctx.globalAlpha = 1;
     if (here) label('YOU ARE HERE', c.x, y - 8, '#4dff88', 'bold 12px system-ui');
