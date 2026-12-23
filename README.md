@@ -31,6 +31,7 @@ npx serve .        # or: python -m http.server 8000
 - Three maps (Alpha → Beta → Gamma) connected by portals, with tougher NPCs deeper in; Sector Gamma is guarded by the Overlord boss (30000 hull, big rewards, respawns after 60 s).
 - NPC behaviors: Stingers (Beta/Gamma) are fast kamikaze rammers that explode on contact; Snipers keep their distance and fire slow, hard-hitting shots from long range.
 - Missions: a "hunt N of a type" mission is always active (shown under the HUD); completing it pays credits + XP and issues the next one. Progress is saved.
+- Companion drone: from level 3 a small drone orbits your ship and adds support fire at your target.
 - Credits and XP from kills; destroyed NPCs sometimes drop cargo boxes (fly over them to collect bonus credits before they vanish). levels boost hull and damage.
 - Hangar: buy/equip ships (Scout, Striker, Dreadnought) and upgrade lasers, hull and engines.
 - Minimap, shields that regenerate out of combat, a repair station on Sector Alpha (hull and shield refill inside the dashed ring), respawn on death (10% credit penalty).

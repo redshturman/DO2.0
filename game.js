@@ -83,6 +83,7 @@ const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save
 
 const player = { x: 400, y: 1500, tx: 400, ty: 1500, angle: 0, hp: 0, sh: 0, target: null, cool: 0, lastHit: 0, dead: 0, ammo: 0, cdQ: 0, cdE: 0, boost: 0 };
 let enemies = [], bullets = [], effects = [], texts = [], boxes = [];
+const drone = { a: 0, x: 0, y: 0, cool: 0 };
 let stars = [];
 for (let i = 0; i < 400; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, z: 0.2 + Math.random() * 0.8 });
 let hangarOpen = false, msg = '', msgT = 0;
@@ -278,6 +279,17 @@ function update(dt) {
     bullets.push({ x: player.x, y: player.y, tx: tgt, dmg, from: 'p', speed: 900, color: AMMO[player.ammo].color }); sfx('laser');
     tgt.aggro = true;
   }
+  // companion drone: unlocked at level 3, orbits the ship and adds support fire
+  if (save.level >= 3 && !player.dead) {
+    drone.a += dt * 1.8;
+    drone.x = player.x + Math.cos(drone.a) * 46; drone.y = player.y + Math.sin(drone.a) * 46;
+    drone.cool -= dt;
+    if (tgt && drone.cool <= 0 && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400) {
+      drone.cool = 0.8;
+      bullets.push({ x: drone.x, y: drone.y, tx: tgt, dmg: stat.dmg() * 0.3 * (0.9 + Math.random() * 0.2), from: 'p', speed: 800, color: '#7dffb0' });
+      tgt.aggro = true;
+    }
+  }
   // enemies
   for (const e of enemies) {
     const t = ENEMY_TYPES[e.type];
@@ -396,6 +408,10 @@ function render() {
   for (const b of boxes) {
     ctx.fillStyle = '#ffd24a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
     const s = 9 + Math.sin(t * 5) * 1.5; ctx.fillRect(b.x - s, b.y - s, s * 2, s * 2); ctx.strokeRect(b.x - s, b.y - s, s * 2, s * 2);
+  }
+  if (save.level >= 3 && !player.dead) {
+    ctx.fillStyle = '#7dffb0'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(drone.x, drone.y, 6, 0, 7); ctx.fill(); ctx.stroke();
   }
   for (const e of enemies) {
     const et = ENEMY_TYPES[e.type];
