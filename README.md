@@ -33,6 +33,7 @@ Live: https://starfall-drift.jovefernandez.workers.dev
 | Click on minimap | Fly to that position |
 | Space | Select nearest enemy |
 | J | Jump through a nearby portal |
+| G | World map: sector graph with portal arrows, your current sector, level locks and boss-tier sectors (also the Map button; G / Esc / click closes) |
 | H | Open/close hangar |
 | 1 / 2 / 3 | Ammo: Standard (free), Heavy (x2 damage, 2 cr/shot), Elite (x3 damage, 5 cr/shot) |
 | Q | Repair: timed regeneration, 8 s at 5% hull/s (30 s cooldown); the "Repair Rate" hangar upgrade adds +20% HP/s per level |
