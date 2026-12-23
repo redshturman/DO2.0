@@ -29,8 +29,7 @@ Live: https://starfall-drift.jovefernandez.workers.dev
 | Hold left mouse button | Keep flying toward the cursor (follows it while held; release to stop updating) |
 | Left click on enemy | Select it as target (no auto-fire, no auto-chase) |
 | Ctrl | Start/stop auto-attack with lasers on the selected target (range 400); stops when the target dies/changes, or on Esc |
-| R | Fire the selected missile type at the target (range 600, cooldown, uses stock) |
-| T | Cycle missile type (Rocket / Seeker / Warhead) |
+| 4 / 5 / 6 | Select missile type: Rocket, Seeker, Warhead (fired automatically every cooldown while attacking) |
 | Click on minimap | Fly to that position |
 | Space | Select nearest enemy |
 | J | Jump through a nearby portal |
@@ -43,16 +42,16 @@ Live: https://starfall-drift.jovefernandez.workers.dev
 
 ## Features
 
-- Three maps (Alpha → Beta → Gamma) connected by portals, with tougher NPCs deeper in; Sector Gamma is guarded by the Overlord boss (30000 hull, big rewards, respawns after 60 s).
+- Eight sectors (Alpha → Beta → Gamma → Delta → Epsilon → Zeta → Eta → Theta) chained by portals. The first four use the base NPCs; the last four reuse the same NPC types as gold-ringed "Boss" variants (2x hull and damage, larger, 6x credits/XP, more loot, 12 s respawn). Sector Delta also hosts the unique Overlord (30000 hull, big rewards, respawns after 60 s). Sectors are table-driven (`SECTORS` and `BOSS_TIER` in `game.js`), so adding a map is one row. Missions can target boss variants.
 - NPC behaviors: Stingers (Beta/Gamma) are fast kamikaze rammers that explode on contact; Snipers keep their distance and fire slow, hard-hitting shots from long range.
 - Missions: a "hunt N of a type" mission is always active (shown under the HUD); completing it pays credits + XP and issues the next one. Progress is saved.
-- Demilitarized zones: the repair station and every portal sit inside a marked "DEMILITARIZED ZONE" ring. Inside it your weapons (and drone) are offline, NPCs lose interest and are kept out, and enemy shots/rams can't hurt you. A HUD banner shows when you're inside.
+- Demilitarized zones: the repair station and every portal sit inside a marked "DEMILITARIZED ZONE" ring. Inside it your weapons (and drone) are offline, NPCs lose interest and are kept out, and enemy shots/rams can't hurt you. Inside any of them your hull and shield repair automatically. A HUD banner shows when you're inside.
 - Big maps: every sector is 8000x6000 with proportionally more NPCs; the minimap scales to the whole sector.
-- Levels unlock content: Lv2 Overcharge (E), Lv3 Sector Beta + Seeker missiles + companion drone, Lv4 Striker ship, Lv6 Sector Gamma + Warhead missiles, Lv8 Dreadnought ship. The HUD shows your level, XP bar and the next unlock, and a banner lists what each level-up unlocked. Portals refuse jumps below the required level.
+- Levels: levels unlock maps: Beta needs level 3, Gamma 6, Delta 9, Epsilon 12, Zeta 15, Eta 18, Theta 21. The HUD shows your level, XP bar and the next map to unlock; portals show a LOCKED label and refuse jumps below the required level, and the level-up banner names any newly unlocked map. Levels also give +5% hull/damage each, and the companion drone joins at level 3.
 - Companion drone: from level 3 a small drone orbits your ship and adds support fire at your target.
 - Credits and XP from kills; destroyed NPCs sometimes drop cargo boxes (fly over them to collect bonus credits before they vanish). levels boost hull and damage (+5% each).
 - Hangar: buy/equip ships (Scout, Striker, Dreadnought) and upgrade lasers, hull and engines.
 - Minimap, shields that regenerate out of combat, a repair station on Sector Alpha (hull and shield refill inside the dashed ring), respawn on death (10% credit penalty).
 - Clicking empty space only moves the ship; the selected target stays selected until you pick another enemy, it dies, or you press Esc. Attacking is toggled with Ctrl.
-- Missiles: you start with 5 Rocket missiles; buy more (Rocket, Seeker, Warhead - increasing price and damage) and the Missile Reload upgrade in the hangar. Missiles are offline inside demilitarized zones and are saved with your progress.
+- Missiles: you start with 5 Rocket missiles; buy more (Rocket, Seeker, Warhead - increasing price and damage) and the Missile Reload upgrade in the hangar. Missiles launch automatically at your target (only while attacking, in range 600, never inside demilitarized zones), with separate stock per type and are saved with your progress.
 - Progress is saved in `localStorage`. Use **Export save** / **Import save** in the hangar (H) to back it up to a JSON file or restore it.
