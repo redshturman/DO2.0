@@ -415,6 +415,7 @@ function render() {
   }
   for (const e of enemies) {
     const et = ENEMY_TYPES[e.type];
+    ship(e.x, e.y, e.angle, et.r, et.color);
     bar(e.x - 20, e.y - et.r - 14, 40, e.hp / e.maxHp, '#ff5a5a');
     ctx.fillStyle = '#ccd'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(et.name, e.x, e.y - et.r - 18);
     if (e === player.target) { ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y, et.r + 12, 0, 7); ctx.stroke(); }
@@ -437,6 +438,7 @@ function render() {
   for (const f of texts) { ctx.globalAlpha = f.t; ctx.fillStyle = f.c; ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center'; ctx.fillText(f.s, f.x, f.y); }
   ctx.globalAlpha = 1;
   ctx.restore();
+  hud();
 }
 function hud() {
   ctx.textAlign = 'left'; ctx.font = '14px system-ui';
