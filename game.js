@@ -2,7 +2,7 @@
 'use strict';
 const cv = document.getElementById('game');
 const ctx = cv.getContext('2d');
-const W = 4000, H = 3000;
+const W = 8000, H = 6000;
 const SAVE_KEY = 'starfall-drift-save-v1';
 
 // ---------- data ----------
@@ -24,7 +24,7 @@ const MISSILES = [
 ];
 const MISSILE_RANGE = 600, MISSILE_CAP = 99;
 const MAX_UP = 10;
-const STATION = { x: 400, y: 1500, r: 220 };
+const STATION = { x: 400, y: 3000, r: 220 };
 
 // ---------- audio & particles ----------
 let actx = null, muted = false;
@@ -76,11 +76,22 @@ const ENEMY_TYPES = {
   overlord: { name: 'Overlord', hp: 30000, dmg: 320, speed: 100, cr: 8000, xp: 3000, r: 44, color: '#c14dff', respawn: 60000 },
 };
 const MAPS = [
-  { name: 'Sector Alpha', color: '#0a1230', spawns: { drone: 16 }, portals: [{ x: 3700, y: 1500, to: 1, tx: 300, ty: 1500 }] },
-  { name: 'Sector Beta',  color: '#1a0f2e', spawns: { drone: 6, raider: 10, stinger: 6, sniper: 3 },
-    portals: [{ x: 300, y: 1500, to: 0, tx: 3600, ty: 1500 }, { x: 3700, y: 1500, to: 2, tx: 300, ty: 1500 }] },
-  { name: 'Sector Gamma', color: '#2a0d12', spawns: { raider: 6, warden: 8, sniper: 4, stinger: 6, overlord: 1 }, portals: [{ x: 300, y: 1500, to: 1, tx: 3600, ty: 1500 }] },
+  { name: 'Sector Alpha', color: '#0a1230', minLevel: 1, spawns: { drone: 48 }, portals: [{ x: 7700, y: 3000, to: 1, tx: 300, ty: 3000 }] },
+  { name: 'Sector Beta',  color: '#1a0f2e', minLevel: 3, spawns: { drone: 18, raider: 30, stinger: 18, sniper: 9 },
+    portals: [{ x: 300, y: 3000, to: 0, tx: 7600, ty: 3000 }, { x: 7700, y: 3000, to: 2, tx: 300, ty: 3000 }] },
+  { name: 'Sector Gamma', color: '#2a0d12', minLevel: 6, spawns: { raider: 18, warden: 24, sniper: 12, stinger: 18, overlord: 1 }, portals: [{ x: 300, y: 3000, to: 1, tx: 7600, ty: 3000 }] },
 ];
+const START = { x: 400, y: 3000 };
+// What each level unlocks; shown in the level-up banner and hangar.
+const UNLOCKS = [
+  { lv: 2, text: 'Overcharge ability (E)' },
+  { lv: 3, text: 'Sector Beta, Seeker missiles, companion drone' },
+  { lv: 4, text: 'Striker ship' },
+  { lv: 6, text: 'Sector Gamma, Warhead missiles' },
+  { lv: 8, text: 'Dreadnought ship' },
+];
+const SHIP_LEVEL = [1, 4, 8], MISSILE_LEVEL = [1, 3, 6], OVERCHARGE_LEVEL = 2;
+let lvlBanner = { t: 0, lines: [] };
 
 // ---------- state ----------
 const defaultSave = { credits: 500, xp: 0, level: 1, ship: 0, owned: [0], up: { laser: 0, hull: 0, engine: 0, mreload: 0 }, map: 0, quest: null, questsDone: 0, missiles: [5, 0, 0], missileType: 0 };
@@ -96,11 +107,11 @@ let save;
 try { save = normSave(Object.assign({}, defaultSave, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))); } catch (e) { save = normSave({ ...defaultSave }); }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
-const player = { x: 400, y: 1500, tx: 400, ty: 1500, angle: 0, hp: 0, sh: 0, target: null, cool: 0, mcool: 0, lastHit: 0, dead: 0, ammo: 0, cdQ: 0, cdE: 0, boost: 0 };
+const player = { x: 400, y: 3000, tx: 400, ty: 3000, angle: 0, hp: 0, sh: 0, target: null, cool: 0, mcool: 0, lastHit: 0, dead: 0, ammo: 0, cdQ: 0, cdE: 0, boost: 0 };
 let enemies = [], bullets = [], effects = [], texts = [], boxes = [];
 const drone = { a: 0, x: 0, y: 0, cool: 0 };
 let stars = [];
-for (let i = 0; i < 1100; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, z: 0.2 + Math.random() * 0.8 });
+for (let i = 0; i < 4000; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, z: 0.2 + Math.random() * 0.8 });
 let hangarOpen = false, msg = '', msgT = 0;
 const cam = { x: 0, y: 0 };
 const mouse = { x: 0, y: 0 };
@@ -117,7 +128,7 @@ const say = (t) => { msg = t; msgT = 3; };
 let attacking = false;
 // Missions: hunt N of a type; reward scales with the target's value. Next one is issued on completion.
 function newQuest() {
-  const pool = Object.keys(ENEMY_TYPES).filter(k => k !== 'overlord' && MAPS.some((m, i) => m.spawns[k] && i <= Math.floor((save.level - 1) / 3)));
+  const pool = Object.keys(ENEMY_TYPES).filter(k => k !== 'overlord' && MAPS.some((m, i) => m.spawns[k] && save.level >= m.minLevel));
   const type = pool[Math.floor(Math.random() * pool.length)] || 'drone';
   const t = ENEMY_TYPES[type], goal = 5 + Math.floor(Math.random() * 6);
   save.quest = { type, goal, n: 0, cr: Math.round(t.cr * goal * 1.5), xp: Math.round(t.xp * goal) };
@@ -150,11 +161,12 @@ function spawn(type) {
 }
 function respawn() {
   save.credits = Math.floor(save.credits * 0.9);
-  loadMap(0, 400, 1500);
+  loadMap(0, START.x, START.y);
   player.hp = stat.maxHp(); player.sh = stat.maxSh(); player.dead = 0;
   say('Ship destroyed. Lost 10% credits.');
 }
-loadMap(save.map, save.map === 0 ? 400 : 400, 1500);
+if (save.level < MAPS[save.map].minLevel) save.map = 0;
+loadMap(save.map, START.x, START.y);
 player.hp = stat.maxHp(); player.sh = stat.maxSh();
 
 // ---------- input ----------
@@ -198,7 +210,8 @@ addEventListener('keydown', e => {
     else { player.cdQ = 30; player.hp = Math.min(stat.maxHp(), player.hp + stat.maxHp() * 0.4); addText(player.x, player.y - 40, 'REPAIR', '#4dff88'); sfx('ability'); burst(player.x, player.y, 16, '#4dff88', 120); }
   }
   else if (k === 'e' && !hangarOpen && !player.dead) {
-    if (player.cdE > 0) say(`Overcharge ready in ${Math.ceil(player.cdE)}s`);
+    if (save.level < OVERCHARGE_LEVEL) say(`Overcharge unlocks at level ${OVERCHARGE_LEVEL}`);
+    else if (player.cdE > 0) say(`Overcharge ready in ${Math.ceil(player.cdE)}s`);
     else { player.cdE = 25; player.boost = 6; addText(player.x, player.y - 40, 'OVERCHARGE', '#ff9a3c'); sfx('ability'); burst(player.x, player.y, 16, '#ff9a3c', 120); }
   }
   else if (k >= '1' && k <= '3') { player.ammo = +k - 1; say('Ammo: ' + AMMO[player.ammo].name + (AMMO[player.ammo].cost ? ` (${AMMO[player.ammo].cost} cr/shot)` : '')); }
@@ -216,6 +229,7 @@ function fireMissile() {
   if (inDMZ(player.x, player.y)) { say('Demilitarized zone: weapons offline'); return; }
   if (Math.hypot(tgt.x - player.x, tgt.y - player.y) > MISSILE_RANGE) { say('Target out of missile range'); return; }
   if (save.missiles[save.missileType] <= 0) { say('No ' + mt.name + ' missiles left (buy in hangar)'); return; }
+  if (save.level < MISSILE_LEVEL[save.missileType]) { say(`${mt.name} requires level ${MISSILE_LEVEL[save.missileType]}`); return; }
   if (player.mcool > 0) { say(`Missile reloading ${Math.ceil(player.mcool)}s`); return; }
   save.missiles[save.missileType]--; player.mcool = stat.mcool(); persist();
   bullets.push({ x: player.x, y: player.y, tx: tgt, dmg: mt.dmg * (0.95 + Math.random() * 0.1), from: 'p', speed: 650, color: mt.color, missile: true });
@@ -229,6 +243,8 @@ function nearestEnemy() {
 function usePortal() {
   for (const p of map().portals) {
     if (Math.hypot(p.x - player.x, p.y - player.y) < 120) {
+      const need = MAPS[p.to].minLevel;
+      if (save.level < need) { say(`${MAPS[p.to].name} requires level ${need}`); return; }
       loadMap(p.to, p.tx, p.ty); sfx('portal'); say('Entered ' + map().name); return;
     }
   }
@@ -259,7 +275,7 @@ function importSave(d) {
   for (const k of Object.keys(save)) delete save[k];
   Object.assign(save, next);
   if (!save.quest || !ENEMY_TYPES[save.quest.type]) newQuest();
-  loadMap(save.map, 400, 1500);
+  loadMap(save.map, START.x, START.y);
   player.hp = stat.maxHp(); player.sh = stat.maxSh();
   persist(); renderHangar(); say('Save imported');
 }
@@ -277,8 +293,8 @@ function renderHangar() {
     const d = document.createElement('div'); d.className = 'card';
     d.innerHTML = `<b style="color:${s.color}">${s.name}</b>Hull ${s.hp} · Speed ${s.speed} · Laser ${s.dmg}<br>`;
     const b = document.createElement('button');
-    b.textContent = cur ? 'Equipped' : owned ? 'Equip' : 'Buy ' + s.price;
-    b.disabled = cur || (!owned && save.credits < s.price);
+    b.textContent = cur ? 'Equipped' : owned ? 'Equip' : save.level < SHIP_LEVEL[i] ? 'Requires level ' + SHIP_LEVEL[i] : 'Buy ' + s.price;
+    b.disabled = cur || (!owned && (save.credits < s.price || save.level < SHIP_LEVEL[i]));
     b.onclick = () => {
       if (!owned) { save.credits -= s.price; save.owned.push(i); }
       save.ship = i; player.hp = stat.maxHp(); player.sh = stat.maxSh(); persist(); renderHangar();
@@ -301,8 +317,8 @@ function renderHangar() {
     const d = document.createElement('div'); d.className = 'card';
     d.innerHTML = `<b style="color:${m.color}">${m.name}</b>Damage ${m.dmg} · Stock ${save.missiles[i]}/${MISSILE_CAP}<br>`;
     const b = document.createElement('button');
-    b.textContent = 'Buy 5 for ' + m.price * 5;
-    b.disabled = save.credits < m.price * 5 || save.missiles[i] >= MISSILE_CAP;
+    b.textContent = save.level < MISSILE_LEVEL[i] ? 'Requires level ' + MISSILE_LEVEL[i] : 'Buy 5 for ' + m.price * 5;
+    b.disabled = save.level < MISSILE_LEVEL[i] || save.credits < m.price * 5 || save.missiles[i] >= MISSILE_CAP;
     b.onclick = () => { save.credits -= m.price * 5; save.missiles[i] = Math.min(MISSILE_CAP, save.missiles[i] + 5); save.missileType = i; persist(); renderHangar(); };
     d.appendChild(b); ms.appendChild(d);
   });
@@ -327,7 +343,7 @@ function damagePlayer(d) {
   }
 }
 function update(dt) {
-  msgT -= dt;
+  msgT -= dt; lvlBanner.t -= dt;
   player.cdQ = Math.max(0, player.cdQ - dt); player.cdE = Math.max(0, player.cdE - dt); player.boost = Math.max(0, player.boost - dt);
   if (player.dead) { player.dead -= dt; if (player.dead <= 0) respawn(); return; }
   // movement
@@ -429,7 +445,7 @@ function update(dt) {
   bullets = bullets.filter(b => !b.done);
   // deaths
   for (const e of enemies) if (e.hp <= 0 && e.rammed) { effects.push({ x: e.x, y: e.y, t: 0.6, kind: 'boom' }); burst(e.x, e.y, 20, '#5ad7ff', 200); sfx('boom'); if (player.target === e) player.target = null; }
-  for (const e of enemies) if (e.hp <= 0 && e.rammed) { const mp = save.map, ty = e.type; setTimeout(() => { if (enemies.length < 60 && save.map === mp) spawn(ty); }, 5000); }
+  for (const e of enemies) if (e.hp <= 0 && e.rammed) { const mp = save.map, ty = e.type; setTimeout(() => { if (enemies.length < 100 && save.map === mp) spawn(ty); }, 5000); }
   enemies = enemies.filter(e => !(e.hp <= 0 && e.rammed));
   for (const e of enemies) if (e.hp <= 0) {
     const t = ENEMY_TYPES[e.type];
@@ -440,10 +456,12 @@ function update(dt) {
     effects.push({ x: e.x, y: e.y, t: 0.6, kind: 'boom' }); burst(e.x, e.y, 24 + (ENEMY_TYPES[e.type].r | 0), ENEMY_TYPES[e.type].color, 220); sfx('boom');
     while (save.xp >= stat.xpNeed()) {
       save.xp -= stat.xpNeed(); save.level++;
-      player.hp = stat.maxHp(); player.sh = stat.maxSh(); say('Level up! Now level ' + save.level); sfx('level');
+      player.hp = stat.maxHp(); player.sh = stat.maxSh(); sfx('level');
+      const got = UNLOCKS.filter(u => u.lv === save.level).map(u => 'Unlocked: ' + u.text);
+      lvlBanner = { t: 5, lines: ['LEVEL UP! Level ' + save.level, '+5% hull and damage', ...got] };
     }
     const typ = e.type, mapAtKill = save.map;
-    setTimeout(() => { if (enemies.length < 60 && save.map === mapAtKill) spawn(typ); }, t.respawn || 5000);
+        setTimeout(() => { if (enemies.length < 100 && save.map === mapAtKill) spawn(typ); }, t.respawn || 5000);
     e.dead = true; persist();
   }
   enemies = enemies.filter(e => !e.dead);
@@ -696,19 +714,21 @@ function hotbar() {
   });
 }
 function hud() {
-  panel(12, 12, 260, 124, `${SHIPS[save.ship].name} · level ${save.level}`);
+  panel(12, 12, 260, 138, `${SHIPS[save.ship].name} · level ${save.level}`);
   meter(42, 'Hull', player.hp, stat.maxHp(), '#2fbf6a');
   meter(63, 'Shield', player.sh, stat.maxSh(), '#2f86d6');
-  meter(84, 'XP', save.xp, stat.xpNeed(), '#8a55d6');
+  meter(84, `XP Lv${save.level}`, save.xp, stat.xpNeed(), '#8a55d6');
   label('Credits', 22, 122, '#9fc4e0', '12px system-ui', 'left');
   label(save.credits.toLocaleString('en-US'), 260, 122, '#ffd24a', 'bold 14px system-ui', 'right');
+  const nu = UNLOCKS.find(u => u.lv > save.level);
+  if (nu) label(`Lv ${nu.lv}: ${nu.text}`, 22, 142, '#c8a8ff', '10px system-ui', 'left');
   if (save.quest) {
     const q = save.quest;
-    panel(12, 144, 260, 72, 'Mission');
-    label(`Hunt ${q.goal} ${ENEMY_TYPES[q.type].name}s`, 22, 182, '#fff', '12px system-ui', 'left');
-    label(`${q.n}/${q.goal}`, 260, 182, '#ffd24a', 'bold 12px system-ui', 'right');
-    bar(22, 189, 238, q.n / q.goal, '#d9a52a');
-    label(`Reward: ${q.cr} cr · ${q.xp} xp`, 22, 209, '#9fc4e0', '11px system-ui', 'left');
+    panel(12, 158, 260, 72, 'Mission');
+    label(`Hunt ${q.goal} ${ENEMY_TYPES[q.type].name}s`, 22, 196, '#fff', '12px system-ui', 'left');
+    label(`${q.n}/${q.goal}`, 260, 196, '#ffd24a', 'bold 12px system-ui', 'right');
+    bar(22, 203, 238, q.n / q.goal, '#d9a52a');
+    label(`Reward: ${q.cr} cr · ${q.xp} xp`, 22, 223, '#9fc4e0', '11px system-ui', 'left');
   }
   if (player.target && enemies.includes(player.target)) {
     const e = player.target, et = ENEMY_TYPES[e.type];
@@ -719,6 +739,12 @@ function hud() {
   if (!player.dead && player.target && enemies.includes(player.target)) label(attacking ? 'ATTACKING (Ctrl to stop)' : 'Press Ctrl to attack', cv.width / 2, 80, attacking ? '#ff7a6a' : '#9fc4e0', 'bold 12px system-ui');
   if (!player.dead && inDMZ(player.x, player.y)) label('DEMILITARIZED ZONE - weapons offline, you are safe', cv.width / 2, 66, '#7fe4ff', 'bold 14px system-ui');
   if (msgT > 0) label(msg, cv.width / 2, 100, '#ffd24a', 'bold 17px system-ui');
+  if (lvlBanner.t > 0) {
+    const a = Math.min(1, lvlBanner.t), y0 = cv.height / 2 - 120;
+    ctx.globalAlpha = a;
+    lvlBanner.lines.forEach((l, i) => label(l, cv.width / 2, y0 + i * 26, i === 0 ? '#ffd24a' : '#bff0ff', i === 0 ? 'bold 30px system-ui' : 'bold 15px system-ui'));
+    ctx.globalAlpha = 1;
+  }
   if (player.dead) label('SHIP DESTROYED', cv.width / 2, cv.height / 2, '#ff6a6a', 'bold 34px system-ui');
   for (const p of map().portals) if (Math.hypot(p.x - player.x, p.y - player.y) < 120) label('Press J to jump to ' + MAPS[p.to].name, cv.width / 2, slotRect(0).y - 18, '#e3ccff', 'bold 16px system-ui');
   hotbar();
