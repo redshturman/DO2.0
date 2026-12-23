@@ -85,13 +85,13 @@ cv.addEventListener('mousedown', e => {
   if (hangarOpen || player.dead) return;
   const p = toWorld(e.offsetX, e.offsetY);
   const en = enemies.find(o => Math.hypot(o.x - p.x, o.y - p.y) < ENEMY_TYPES[o.type].r + 14);
-  if (en) { player.target = en; return; }
+  if (en) { player.target = en; player.manual = false; return; }
   // minimap click
   const mm = miniRect();
   if (e.offsetX >= mm.x && e.offsetX <= mm.x + mm.w && e.offsetY >= mm.y && e.offsetY <= mm.y + mm.h) {
-    player.tx = (e.offsetX - mm.x) / mm.w * W; player.ty = (e.offsetY - mm.y) / mm.h * H; return;
+    player.tx = (e.offsetX - mm.x) / mm.w * W; player.ty = (e.offsetY - mm.y) / mm.h * H; player.manual = true; return;
   }
-  player.target = null;
+  player.manual = true;
   player.tx = Math.max(0, Math.min(W, p.x)); player.ty = Math.max(0, Math.min(H, p.y));
   effects.push({ x: player.tx, y: player.ty, t: 0.5, kind: 'ping' });
 });
@@ -172,8 +172,11 @@ function update(dt) {
   let tgt = player.target && enemies.includes(player.target) ? player.target : (player.target = null);
   if (tgt) {
     const d = Math.hypot(tgt.x - player.x, tgt.y - player.y);
-    if (d > 320) { player.tx = tgt.x; player.ty = tgt.y; }
-    else { player.tx = player.x; player.ty = player.y; }
+    if (player.manual && dist <= 4) player.manual = false;
+    if (!player.manual) {
+      if (d > 320) { player.tx = tgt.x; player.ty = tgt.y; }
+      else { player.tx = player.x; player.ty = player.y; }
+    }
     player.angle = Math.atan2(tgt.y - player.y, tgt.x - player.x);
   }
   if (dist > 4) {
