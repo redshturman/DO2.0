@@ -35,7 +35,7 @@ Live: https://starfall-drift.jovefernandez.workers.dev
 | J | Jump through a nearby portal |
 | H | Open/close hangar |
 | 1 / 2 / 3 | Ammo: Standard (free), Heavy (x2 damage, 2 cr/shot), Elite (x3 damage, 5 cr/shot) |
-| Q | Repair: restore 40% hull (30 s cooldown) |
+| Q | Repair: timed regeneration, 8 s at 5% hull/s (30 s cooldown); the "Repair Rate" hangar upgrade adds +20% HP/s per level |
 | E | Overcharge: double laser damage for 6 s (25 s cooldown) |
 | Esc | Clear target and stop attacking / close hangar |
 | M | Mute / unmute sound |
@@ -45,7 +45,7 @@ Live: https://starfall-drift.jovefernandez.workers.dev
 - Eight sectors (Alpha → Beta → Gamma → Delta → Epsilon → Zeta → Eta → Theta) chained by portals. The first four use the base NPCs; the last four reuse the same NPC types as gold-ringed "Boss" variants (2x hull and damage, larger, 6x credits/XP, more loot, 12 s respawn). Sector Delta also hosts the unique Overlord (30000 hull, big rewards, respawns after 60 s). Sectors are table-driven (`SECTORS` and `BOSS_TIER` in `game.js`), so adding a map is one row. Missions can target boss variants.
 - NPC behaviors: Stingers (Beta/Gamma) are fast kamikaze rammers that explode on contact; Snipers keep their distance and fire slow, hard-hitting shots from long range.
 - Missions: a "hunt N of a type" mission is always active (shown under the HUD); completing it pays credits + XP and issues the next one. Progress is saved.
-- Demilitarized zones: the repair station and every portal sit inside a marked "DEMILITARIZED ZONE" ring. Inside it your weapons (and drone) are offline, NPCs lose interest and are kept out, and enemy shots/rams can't hurt you. Inside any of them your hull and shield repair automatically. A HUD banner shows when you're inside.
+- Demilitarized zones: the repair station and every portal sit inside a marked "DEMILITARIZED ZONE" ring. Inside it your weapons (and drone) are offline, NPCs lose interest and are kept out, and enemy shots/rams can't hurt you. Inside any of them your hull and shield repair continuously over time (15%/s, scaled by Repair Rate). A HUD banner shows when you're inside.
 - Big maps: every sector is 8000x6000 with proportionally more NPCs; the minimap scales to the whole sector.
 - Levels: levels unlock maps: Beta needs level 3, Gamma 6, Delta 9, Epsilon 12, Zeta 15, Eta 18, Theta 21. The HUD shows your level, XP bar and the next map to unlock; portals show a LOCKED label and refuse jumps below the required level, and the level-up banner names any newly unlocked map. Levels also give +5% hull/damage each, and the companion drone joins at level 3.
 - Companion drone: from level 3 a small drone orbits your ship and adds support fire at your target.
