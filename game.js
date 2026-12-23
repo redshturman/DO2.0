@@ -577,7 +577,12 @@ const SLOTS = [
   { key: 'q', name: 'Repair', cd: () => player.cdQ, max: 30 }, { key: 'e', name: 'Overcharge', cd: () => player.cdE, max: 25 },
   { key: 'j', name: 'Jump' }, { key: 'h', name: 'Hangar' },
 ];
-function slotRect(i) { const s = 58, g = 6, total = SLOTS.length * (s + g) - g; return { x: Math.round((cv.width - total) / 2) + i * (s + g), y: cv.height - s - 14, w: s, h: s }; }
+// Centred; slides left to clear the minimap, or sits above it when there is no room beside it.
+function slotRect(i) {
+  const s = 58, g = 6, total = SLOTS.length * (s + g) - g, m = miniRect();
+  const centred = Math.round((cv.width - total) / 2), beside = m.x - 9 - total, fits = beside >= 8;
+  return { x: (fits ? Math.min(centred, beside) : centred) + i * (s + g), y: fits ? cv.height - s - 14 : m.y - 30 - s, w: s, h: s };
+}
 function hotbar() {
   SLOTS.forEach((sl, i) => {
     const r = slotRect(i), on = i < 3 ? player.ammo === i : sl.key === 'e' && player.boost > 0;
@@ -614,7 +619,7 @@ function hud() {
   }
   if (msgT > 0) label(msg, cv.width / 2, 96, '#ffd24a', 'bold 17px system-ui');
   if (player.dead) label('SHIP DESTROYED', cv.width / 2, cv.height / 2, '#ff6a6a', 'bold 34px system-ui');
-  for (const p of map().portals) if (Math.hypot(p.x - player.x, p.y - player.y) < 120) label('Press J to jump to ' + MAPS[p.to].name, cv.width / 2, cv.height - 90, '#e3ccff', 'bold 16px system-ui');
+  for (const p of map().portals) if (Math.hypot(p.x - player.x, p.y - player.y) < 120) label('Press J to jump to ' + MAPS[p.to].name, cv.width / 2, slotRect(0).y - 18, '#e3ccff', 'bold 16px system-ui');
   hotbar();
   // minimap window
   const m = miniRect();
