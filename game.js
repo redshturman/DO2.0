@@ -242,10 +242,8 @@ function update(dt) {
   enemies = enemies.filter(e => !e.dead);
   for (const f of effects) f.t -= dt; effects = effects.filter(f => f.t > 0);
   for (const f of texts) { f.t -= dt; f.y -= 30 * dt; } texts = texts.filter(f => f.t > 0);
-  cam.x = Math.max(0, Math.min(W - cv.width, player.x - cv.width / 2));
-  cam.y = Math.max(0, Math.min(H - cv.height, player.y - cv.height / 2));
-  if (cv.width > W) cam.x = (W - cv.width) / 2;
-  if (cv.height > H) cam.y = (H - cv.height) / 2;
+  cam.x = player.x - cv.width / 2;
+  cam.y = player.y - cv.height / 2;
 }
 
 // ---------- render ----------
