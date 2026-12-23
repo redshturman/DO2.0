@@ -27,5 +27,6 @@ npx serve .        # or: python -m http.server 8000
 - Three maps (Alpha → Beta → Gamma) connected by portals, with tougher NPCs deeper in.
 - Credits and XP from kills; levels boost hull and damage.
 - Hangar: buy/equip ships (Scout, Striker, Dreadnought) and upgrade lasers, hull and engines.
-- Minimap, shields that regenerate out of combat, respawn on death (10% credit penalty).
+- Minimap, shields that regenerate out of combat, a repair station on Sector Alpha (hull and shield refill inside the dashed ring), respawn on death (10% credit penalty).
+- Clicking empty space only moves the ship; the locked target stays and keeps getting fired at until you pick another enemy, it dies, or you press Esc.
 - Progress is saved in `localStorage`.

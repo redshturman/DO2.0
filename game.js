@@ -17,6 +17,7 @@ const UPGRADES = [
   { key: 'engine', name: 'Engines',      desc: '+5% speed / level',  base: 250 },
 ];
 const MAX_UP = 10;
+const STATION = { x: 400, y: 1500, r: 220 };
 const ENEMY_TYPES = {
   drone:  { name: 'Drone',  hp: 400,   dmg: 18,  speed: 120, cr: 60,   xp: 30,  r: 14, color: '#9be07a' },
   raider: { name: 'Raider', hp: 1500,  dmg: 55,  speed: 150, cr: 220,  xp: 110, r: 18, color: '#ffb347' },
@@ -186,6 +187,10 @@ function update(dt) {
   }
   // regen
   player.lastHit += dt;
+  if (save.map === 0 && Math.hypot(player.x - STATION.x, player.y - STATION.y) < STATION.r) {
+    player.hp = Math.min(stat.maxHp(), player.hp + stat.maxHp() * 0.15 * dt);
+    player.sh = Math.min(stat.maxSh(), player.sh + stat.maxSh() * 0.15 * dt);
+  }
   if (player.lastHit > 4) player.sh = Math.min(stat.maxSh(), player.sh + stat.maxSh() * 0.08 * dt);
   // fire
   player.cool -= dt;
@@ -270,6 +275,12 @@ function render() {
   ctx.save(); ctx.translate(-cam.x, -cam.y);
   ctx.strokeStyle = '#ff4d4d55'; ctx.lineWidth = 3; ctx.strokeRect(0, 0, W, H);
   const t = performance.now() / 1000;
+  if (save.map === 0) {
+    ctx.strokeStyle = '#4dffb0'; ctx.lineWidth = 2; ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.arc(STATION.x, STATION.y, STATION.r, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#4dffb0'; ctx.font = '14px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText('Repair station', STATION.x, STATION.y - STATION.r - 10);
+  }
   for (const p of map().portals) {
     ctx.strokeStyle = '#b06bff'; ctx.lineWidth = 4;
     for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(p.x, p.y, 40 + i * 12 + Math.sin(t * 3 + i) * 4, 0, 7); ctx.globalAlpha = 1 - i * 0.3; ctx.stroke(); }
