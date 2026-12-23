@@ -24,6 +24,7 @@ npx serve .        # or: python -m http.server 8000
 | Q | Repair: restore 40% hull (30 s cooldown) |
 | E | Overcharge: double laser damage for 6 s (25 s cooldown) |
 | Esc | Clear target / close hangar |
+| M | Mute / unmute sound |
 
 ## Features
 

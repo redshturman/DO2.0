@@ -18,6 +18,43 @@ const UPGRADES = [
 ];
 const MAX_UP = 10;
 const STATION = { x: 400, y: 1500, r: 220 };
+
+// ---------- audio & particles ----------
+let actx = null, muted = false;
+const parts = [];
+function initAudio() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (actx && actx.state === 'suspended') actx.resume(); }
+function tone(type, f0, f1, dur, vol) {
+  if (!actx || muted) return;
+  const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur);
+}
+function noise(dur, vol) {
+  if (!actx || muted) return;
+  const n = Math.floor(actx.sampleRate * dur), buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+  s.buffer = buf; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = vol;
+  s.connect(f); f.connect(g); g.connect(actx.destination); s.start();
+}
+function sfx(kind) {
+  switch (kind) {
+    case 'laser': tone('square', 900, 350, 0.09, 0.04); break;
+    case 'hit': tone('sawtooth', 220, 80, 0.08, 0.05); break;
+    case 'boom': noise(0.5, 0.25); tone('sine', 120, 30, 0.4, 0.2); break;
+    case 'pickup': tone('sine', 660, 1100, 0.12, 0.08); break;
+    case 'level': [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone('triangle', f, f, 0.18, 0.1), i * 110)); break;
+    case 'portal': tone('sine', 200, 1200, 0.5, 0.1); break;
+    case 'ability': tone('triangle', 300, 900, 0.25, 0.1); break;
+  }
+}
+function burst(x, y, n, color, speed) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283, s = speed * (0.3 + Math.random() * 0.7);
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0.4 + Math.random() * 0.5, m: 0.9, c: color });
+  }
+}
 const AMMO = [
   { name: 'Standard', mult: 1, cost: 0, color: '#ffee55' },
   { name: 'Heavy',    mult: 2, cost: 2, color: '#ff9a3c' },
@@ -89,6 +126,7 @@ addEventListener('resize', resize); resize();
 const toWorld = (sx, sy) => ({ x: sx + cam.x, y: sy + cam.y });
 cv.addEventListener('mousemove', e => { mouse.x = e.offsetX; mouse.y = e.offsetY; });
 cv.addEventListener('mousedown', e => {
+  initAudio();
   if (hangarOpen || player.dead) return;
   const p = toWorld(e.offsetX, e.offsetY);
   const en = enemies.find(o => Math.hypot(o.x - p.x, o.y - p.y) < ENEMY_TYPES[o.type].r + 14);
@@ -103,17 +141,19 @@ cv.addEventListener('mousedown', e => {
   effects.push({ x: player.tx, y: player.ty, t: 0.5, kind: 'ping' });
 });
 addEventListener('keydown', e => {
+  initAudio();
   const k = e.key.toLowerCase();
-  if (k === 'h') toggleHangar();
+  if (k === 'm') { muted = !muted; say(muted ? 'Sound off' : 'Sound on'); }
+  else if (k === 'h') toggleHangar();
   else if (k === 'j' && !hangarOpen) usePortal();
   else if (k === 'escape') { player.target = null; if (hangarOpen) toggleHangar(); }
   else if (k === 'q' && !hangarOpen && !player.dead) {
     if (player.cdQ > 0) say(`Repair ready in ${Math.ceil(player.cdQ)}s`);
-    else { player.cdQ = 30; player.hp = Math.min(stat.maxHp(), player.hp + stat.maxHp() * 0.4); addText(player.x, player.y - 40, 'REPAIR', '#4dff88'); }
+    else { player.cdQ = 30; player.hp = Math.min(stat.maxHp(), player.hp + stat.maxHp() * 0.4); addText(player.x, player.y - 40, 'REPAIR', '#4dff88'); sfx('ability'); burst(player.x, player.y, 16, '#4dff88', 120); }
   }
   else if (k === 'e' && !hangarOpen && !player.dead) {
     if (player.cdE > 0) say(`Overcharge ready in ${Math.ceil(player.cdE)}s`);
-    else { player.cdE = 25; player.boost = 6; addText(player.x, player.y - 40, 'OVERCHARGE', '#ff9a3c'); }
+    else { player.cdE = 25; player.boost = 6; addText(player.x, player.y - 40, 'OVERCHARGE', '#ff9a3c'); sfx('ability'); burst(player.x, player.y, 16, '#ff9a3c', 120); }
   }
   else if (k >= '1' && k <= '3') { player.ammo = +k - 1; say('Ammo: ' + AMMO[player.ammo].name + (AMMO[player.ammo].cost ? ` (${AMMO[player.ammo].cost} cr/shot)` : '')); }
   else if (k === ' ') { e.preventDefault(); const n = nearestEnemy(); if (n) player.target = n; }
@@ -126,7 +166,7 @@ function nearestEnemy() {
 function usePortal() {
   for (const p of map().portals) {
     if (Math.hypot(p.x - player.x, p.y - player.y) < 120) {
-      loadMap(p.to, p.tx, p.ty); say('Entered ' + map().name); return;
+      loadMap(p.to, p.tx, p.ty); sfx('portal'); say('Entered ' + map().name); return;
     }
   }
   say('No portal in range (get closer and press J)');
@@ -177,7 +217,7 @@ function damagePlayer(d) {
   const s = Math.min(player.sh, d * 0.7); player.sh -= s; player.hp -= d - s;
   addText(player.x, player.y - 30, Math.round(d), '#ff6a6a');
   if (player.hp <= 0 && !player.dead) {
-    player.dead = 3; effects.push({ x: player.x, y: player.y, t: 0.8, kind: 'boom' });
+    player.dead = 3; effects.push({ x: player.x, y: player.y, t: 0.8, kind: 'boom' }); burst(player.x, player.y, 40, '#ffa040', 260); sfx('boom');
   }
 }
 function update(dt) {
@@ -216,7 +256,7 @@ function update(dt) {
     if (ammo.cost && save.credits >= ammo.cost) { save.credits -= ammo.cost; mult = ammo.mult; }
     else if (ammo.cost) { player.ammo = 0; say('Out of credits for ammo - switched to Standard'); }
     const dmg = stat.dmg() * mult * (player.boost > 0 ? 2 : 1) * (0.9 + Math.random() * 0.2);
-    bullets.push({ x: player.x, y: player.y, tx: tgt, dmg, from: 'p', speed: 900, color: AMMO[player.ammo].color });
+    bullets.push({ x: player.x, y: player.y, tx: tgt, dmg, from: 'p', speed: 900, color: AMMO[player.ammo].color }); sfx('laser');
     tgt.aggro = true;
   }
   // enemies
@@ -247,7 +287,7 @@ function update(dt) {
     if (d <= s + 8 || (b.from === 'p' && !enemies.includes(b.tx))) {
       b.done = true;
       if (b.from === 'p') {
-        if (enemies.includes(b.tx)) { b.tx.hp -= b.dmg; b.tx.aggro = true; addText(b.tx.x, b.tx.y - 25, Math.round(b.dmg), '#ffe066'); }
+        if (enemies.includes(b.tx)) { b.tx.hp -= b.dmg; b.tx.aggro = true; addText(b.tx.x, b.tx.y - 25, Math.round(b.dmg), '#ffe066'); burst(b.tx.x, b.tx.y, 5, b.color || '#ffee55', 120); sfx('hit'); }
       } else if (!player.dead) damagePlayer(b.dmg);
     } else { b.x += (tx - b.x) / d * s; b.y += (ty - b.y) / d * s; }
   }
@@ -258,10 +298,10 @@ function update(dt) {
     save.credits += t.cr; save.xp += t.xp;
     if (Math.random() < 0.4) boxes.push({ x: e.x, y: e.y, v: Math.round(t.cr * (0.5 + Math.random())), t: 30 });
     addText(e.x, e.y - 40, `+${t.cr}cr +${t.xp}xp`, '#7dffb0');
-    effects.push({ x: e.x, y: e.y, t: 0.6, kind: 'boom' });
+    effects.push({ x: e.x, y: e.y, t: 0.6, kind: 'boom' }); burst(e.x, e.y, 24 + (ENEMY_TYPES[e.type].r | 0), ENEMY_TYPES[e.type].color, 220); sfx('boom');
     while (save.xp >= stat.xpNeed()) {
       save.xp -= stat.xpNeed(); save.level++;
-      player.hp = stat.maxHp(); player.sh = stat.maxSh(); say('Level up! Now level ' + save.level);
+      player.hp = stat.maxHp(); player.sh = stat.maxSh(); say('Level up! Now level ' + save.level); sfx('level');
     }
     const typ = e.type, mapAtKill = save.map;
     setTimeout(() => { if (enemies.length < 60 && save.map === mapAtKill) spawn(typ); }, t.respawn || 5000);
@@ -270,10 +310,13 @@ function update(dt) {
   enemies = enemies.filter(e => !e.dead);
   for (const b of boxes) {
     b.t -= dt;
-    if (Math.hypot(b.x - player.x, b.y - player.y) < 70) { save.credits += b.v; addText(b.x, b.y - 20, `+${b.v}cr`, '#ffd24a'); b.t = 0; persist(); }
+    if (Math.hypot(b.x - player.x, b.y - player.y) < 70) { save.credits += b.v; addText(b.x, b.y - 20, `+${b.v}cr`, '#ffd24a'); sfx('pickup'); b.t = 0; persist(); }
   }
   boxes = boxes.filter(b => b.t > 0);
   for (const f of effects) f.t -= dt; effects = effects.filter(f => f.t > 0);
+  for (const p of parts) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96; }
+  for (let i = parts.length - 1; i >= 0; i--) if (parts[i].t <= 0) parts.splice(i, 1);
+  if (parts.length > 600) parts.splice(0, parts.length - 600);
   for (const f of texts) { f.t -= dt; f.y -= 30 * dt; } texts = texts.filter(f => f.t > 0);
   cam.x = player.x - cv.width / 2;
   cam.y = player.y - cv.height / 2;
@@ -339,10 +382,11 @@ function render() {
     const d = Math.hypot(b.tx.x - b.x, b.tx.y - b.y) || 1;
     ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + (b.tx.x - b.x) / d * 14, b.y + (b.tx.y - b.y) / d * 14); ctx.stroke();
   }
+  for (const p of parts) { ctx.globalAlpha = Math.min(1, p.t * 2); ctx.fillStyle = p.c; ctx.fillRect(p.x - 2, p.y - 2, 4, 4); }
+  ctx.globalAlpha = 1;
   for (const f of texts) { ctx.globalAlpha = f.t; ctx.fillStyle = f.c; ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center'; ctx.fillText(f.s, f.x, f.y); }
   ctx.globalAlpha = 1;
   ctx.restore();
-  hud();
 }
 function hud() {
   ctx.textAlign = 'left'; ctx.font = '14px system-ui';
@@ -391,5 +435,5 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-window.__game = { save, player, enemies: () => enemies, boxes: () => boxes, stat };
+window.__game = { save, player, enemies: () => enemies, boxes: () => boxes, parts: () => parts, audio: () => ({ ctx: actx, muted }), stat };
 })();
