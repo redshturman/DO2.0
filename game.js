@@ -189,7 +189,7 @@ player.hp = stat.maxHp(); player.sh = stat.maxSh();
 function resize() { cv.width = innerWidth; cv.height = innerHeight; }
 addEventListener('resize', resize); resize();
 const toWorld = (sx, sy) => ({ x: sx + cam.x, y: sy + cam.y });
-let holding = false;
+let holding = false, mapOpen = false;
 cv.addEventListener('mousemove', e => { mouse.x = e.offsetX; mouse.y = e.offsetY; });
 cv.addEventListener('mousedown', e => {
   mouse.x = e.offsetX; mouse.y = e.offsetY;
@@ -198,6 +198,7 @@ cv.addEventListener('mousedown', e => {
   // hotbar click
   const hit = SLOTS.findIndex((_, i) => { const r = slotRect(i); return e.offsetX >= r.x && e.offsetX <= r.x + r.w && e.offsetY >= r.y && e.offsetY <= r.y + r.h; });
   if (hit >= 0) { dispatchEvent(new KeyboardEvent('keydown', { key: SLOTS[hit].key })); return; }
+  if (mapOpen) { mapOpen = false; return; }
   const p = toWorld(e.offsetX, e.offsetY);
   const en = enemies.find(o => Math.hypot(o.x - p.x, o.y - p.y) < ENEMY_TYPES[o.type].r + 14);
   if (en) { if (player.target !== en) attacking = false; player.target = en; return; }
@@ -216,8 +217,9 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'm') { muted = !muted; say(muted ? 'Sound off' : 'Sound on'); }
   else if (k === 'h') toggleHangar();
+  else if (k === 'g') { mapOpen = !mapOpen; }
   else if (k === 'j' && !hangarOpen) usePortal();
-  else if (k === 'escape') { player.target = null; attacking = false; if (hangarOpen) toggleHangar(); }
+  else if (k === 'escape') { if (mapOpen) { mapOpen = false; return; } player.target = null; attacking = false; if (hangarOpen) toggleHangar(); }
   else if (k === 'control' && !e.repeat && !hangarOpen && !player.dead) toggleAttack();
   else if (k >= '4' && k <= '6') {
     const i = +k - 4, mt = MISSILES[i];
@@ -708,11 +710,11 @@ const SLOTS = [
   { key: '1', name: 'Standard' }, { key: '2', name: 'Heavy' }, { key: '3', name: 'Elite' },
   { key: '4', name: MISSILES[0].name, m: 0 }, { key: '5', name: MISSILES[1].name, m: 1 }, { key: '6', name: MISSILES[2].name, m: 2 },
   { key: 'q', name: 'Repair', cd: () => player.cdQ, max: 30 }, { key: 'e', name: 'Overcharge', cd: () => player.cdE, max: 25 },
-  { key: 'j', name: 'Jump' }, { key: 'h', name: 'Hangar' },
+  { key: 'j', name: 'Jump' }, { key: 'g', name: 'Map' }, { key: 'h', name: 'Hangar' },
 ];
 // Centred; slides left to clear the minimap, or sits above it when there is no room beside it.
 function slotRect(i) {
-  const s = 50, g = 4, total = SLOTS.length * (s + g) - g, m = miniRect();
+  const s = 46, g = 3, total = SLOTS.length * (s + g) - g, m = miniRect();
   const centred = Math.round((cv.width - total) / 2), beside = m.x - 9 - total, fits = beside >= 8;
   return { x: (fits ? Math.min(centred, beside) : centred) + i * (s + g), y: fits ? cv.height - s - 14 : m.y - 30 - s, w: s, h: s };
 }
@@ -727,12 +729,49 @@ function hotbar() {
       ctx.fillStyle = MISSILES[sl.m].color; ctx.fillRect(r.x + r.w / 2 - 2, r.y + 12, 4, 18);
       label(MISSILES[sl.m].price + 'cr', r.x + r.w - 4, r.y + 13, '#ffd24a', 'bold 10px system-ui', 'right');
     }
-    else label({ q: '✚', e: '⚡', j: '◎', h: '⌂' }[sl.key], r.x + r.w / 2, r.y + 31, '#9fe0ff', '20px system-ui');
+    else label({ q: '✚', e: '⚡', j: '◎', g: '◈', h: '⌂' }[sl.key], r.x + r.w / 2, r.y + 31, '#9fe0ff', '20px system-ui');
     label(sl.key.toUpperCase(), r.x + 5, r.y + 13, '#fff', 'bold 11px system-ui', 'left');
     label(sl.name, r.x + r.w / 2, r.y + r.h - 5, isM ? MISSILES[sl.m].color : '#9fc4e0', '9px system-ui');
     const cd = isM ? (on ? player.mcool : 0) : sl.cd ? sl.cd() : 0;
     if (cd > 0) { const mx = isM ? stat.mcool() : sl.max; ctx.fillStyle = '#000a'; ctx.fillRect(r.x, r.y, r.w, r.h * Math.min(1, cd / mx)); label(Math.ceil(cd) + 's', r.x + r.w / 2, r.y + 32, '#fff', 'bold 15px system-ui'); }
       });
+}
+// World map overlay (key G): node graph built from MAPS/portal config. Arrows run from the sector holding a portal to the sector it leads to.
+function worldMap() {
+  const cols = 4, rows = Math.ceil(MAPS.length / cols);
+  const pw = Math.min(cv.width - 24, 760), ph = Math.min(cv.height - 24, 150 + rows * 150);
+  const px = (cv.width - pw) / 2, py = Math.max(12, (cv.height - ph) / 2 - 20);
+  ctx.fillStyle = '#050a14ee'; ctx.fillRect(px, py, pw, ph);
+  ctx.strokeStyle = '#4d8fc0'; ctx.lineWidth = 1.5; ctx.strokeRect(px, py, pw, ph);
+  label('WORLD MAP  (G / Esc / click to close)', cv.width / 2, py + 24, '#9fe0ff', 'bold 15px system-ui');
+  const nw = Math.min(150, pw / cols - 24), nh = 64, gx = (pw - 40) / cols, gy = 140;
+  const pos = MAPS.map((_, i) => ({ x: px + 20 + gx * (i % cols) + gx / 2, y: py + 80 + gy * Math.floor(i / cols) }));
+  // arrows first so nodes are drawn on top; opposite directions are offset sideways so both stay visible
+  for (let i = 0; i < MAPS.length; i++) for (const p of MAPS[i].portals) {
+    const a = pos[i], b = pos[p.to], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len, nx = -uy * 7, ny = ux * 7;
+    const unlocked = save.level >= MAPS[p.to].minLevel, col = unlocked ? '#b98bff' : '#6a5a80';
+    const horiz = Math.abs(dy) < 1;
+    let x1 = a.x + nx, y1 = a.y + ny, x2 = b.x + nx, y2 = b.y + ny;
+    if (horiz) { x1 += ux * nw / 2; x2 -= ux * nw / 2; } else { y1 += uy * nh / 2; y2 -= uy * nh / 2; }
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - 10 * Math.cos(ang - .4), y2 - 10 * Math.sin(ang - .4)); ctx.lineTo(x2 - 10 * Math.cos(ang + .4), y2 - 10 * Math.sin(ang + .4)); ctx.closePath(); ctx.fill();
+  }
+  MAPS.forEach((m, i) => {
+    const c = pos[i], here = i === save.map, locked = save.level < m.minLevel, x = c.x - nw / 2, y = c.y - nh / 2;
+    ctx.globalAlpha = locked ? .5 : 1;
+    ctx.fillStyle = m.color; ctx.fillRect(x, y, nw, nh);
+    ctx.strokeStyle = here ? '#4dff88' : m.tier ? '#ffd24a' : '#7fa8d0'; ctx.lineWidth = here ? 3.5 : 2; ctx.strokeRect(x, y, nw, nh);
+    if (m.tier) { ctx.strokeStyle = '#ffd24a66'; ctx.lineWidth = 1; ctx.strokeRect(x + 4, y + 4, nw - 8, nh - 8); }
+    label(`${i + 1}. ${m.name.replace('Sector ', '')}`, c.x, y + 22, '#fff', 'bold 14px system-ui');
+    label(m.tier ? 'BOSS tier' : 'Standard NPCs', c.x, y + 38, m.tier ? '#ffd24a' : '#9fc4e0', '11px system-ui');
+    label(locked ? `LOCKED - level ${m.minLevel}` : `Level ${m.minLevel}+`, c.x, y + 54, locked ? '#ff9c9c' : '#bff0ff', '11px system-ui');
+    ctx.globalAlpha = 1;
+    if (here) label('YOU ARE HERE', c.x, y - 8, '#4dff88', 'bold 12px system-ui');
+  });
+  label('Arrows: a portal in one sector leads to the sector it points at', cv.width / 2, py + ph - 14, '#8fb0d0', '11px system-ui');
 }
 function hud() {
   panel(12, 12, 260, 138, `${SHIPS[save.ship].name} · level ${save.level}`);
@@ -773,7 +812,7 @@ function hud() {
     label(locked ? `${MAPS[p.to].name} LOCKED - requires level ${need}` : 'Press J to jump to ' + MAPS[p.to].name, cv.width / 2, slotRect(0).y - 18, locked ? '#ff9c9c' : '#e3ccff', 'bold 16px system-ui');
   }
   hotbar();
-  // minimap window
+  if (mapOpen) worldMap();
   const m = miniRect();
   panel(m.x - 1, m.y - 22, m.w + 2, m.h + 23, `${map().name}  ${Math.round(player.x / 100)}/${Math.round(player.y / 100)}`);
   const mx = x => m.x + x / W * m.w, my = y => m.y + y / H * m.h;
