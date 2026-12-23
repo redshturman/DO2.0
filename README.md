@@ -27,15 +27,18 @@ Live: https://starfall-drift.jovefernandez.workers.dev
 |---|---|
 | Left click on space | Fly there |
 | Hold left mouse button | Keep flying toward the cursor (follows it while held; release to stop updating) |
-| Left click on enemy | Target it; your ship closes in and fires lasers automatically (range 400) |
+| Left click on enemy | Select it as target (no auto-fire, no auto-chase) |
+| Ctrl | Start/stop auto-attack with lasers on the selected target (range 400); stops when the target dies/changes, or on Esc |
+| R | Fire the selected missile type at the target (range 600, cooldown, uses stock) |
+| T | Cycle missile type (Rocket / Seeker / Warhead) |
 | Click on minimap | Fly to that position |
-| Space | Target nearest enemy |
+| Space | Select nearest enemy |
 | J | Jump through a nearby portal |
 | H | Open/close hangar |
 | 1 / 2 / 3 | Ammo: Standard (free), Heavy (x2 damage, 2 cr/shot), Elite (x3 damage, 5 cr/shot) |
 | Q | Repair: restore 40% hull (30 s cooldown) |
 | E | Overcharge: double laser damage for 6 s (25 s cooldown) |
-| Esc | Clear target / close hangar |
+| Esc | Clear target and stop attacking / close hangar |
 | M | Mute / unmute sound |
 
 ## Features
@@ -48,5 +51,6 @@ Live: https://starfall-drift.jovefernandez.workers.dev
 - Credits and XP from kills; destroyed NPCs sometimes drop cargo boxes (fly over them to collect bonus credits before they vanish). levels boost hull and damage.
 - Hangar: buy/equip ships (Scout, Striker, Dreadnought) and upgrade lasers, hull and engines.
 - Minimap, shields that regenerate out of combat, a repair station on Sector Alpha (hull and shield refill inside the dashed ring), respawn on death (10% credit penalty).
-- Clicking empty space only moves the ship; the locked target stays and keeps getting fired at until you pick another enemy, it dies, or you press Esc.
+- Clicking empty space only moves the ship; the selected target stays selected until you pick another enemy, it dies, or you press Esc. Attacking is toggled with Ctrl.
+- Missiles: you start with 5 Rocket missiles; buy more (Rocket, Seeker, Warhead - increasing price and damage) and the Missile Reload upgrade in the hangar. Missiles are offline inside demilitarized zones and are saved with your progress.
 - Progress is saved in `localStorage`. Use **Export save** / **Import save** in the hangar (H) to back it up to a JSON file or restore it.
