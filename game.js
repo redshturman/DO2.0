@@ -1,0 +1,351 @@
+(() => {
+'use strict';
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const W = 4000, H = 3000;
+const SAVE_KEY = 'starfall-drift-save-v1';
+
+// ---------- data ----------
+const SHIPS = [
+  { name: 'Scout',      hp: 1000, speed: 220, dmg: 40,  price: 0,     color: '#4da3ff' },
+  { name: 'Striker',    hp: 2500, speed: 260, dmg: 80,  price: 5000,  color: '#58e08a' },
+  { name: 'Dreadnought',hp: 6000, speed: 240, dmg: 160, price: 25000, color: '#ff7a4d' },
+];
+const UPGRADES = [
+  { key: 'laser',  name: 'Laser Damage', desc: '+10% damage / level', base: 300 },
+  { key: 'hull',   name: 'Hull Plating', desc: '+10% hull & shield / level', base: 300 },
+  { key: 'engine', name: 'Engines',      desc: '+5% speed / level',  base: 250 },
+];
+const MAX_UP = 10;
+const ENEMY_TYPES = {
+  drone:  { name: 'Drone',  hp: 400,   dmg: 18,  speed: 120, cr: 60,   xp: 30,  r: 14, color: '#9be07a' },
+  raider: { name: 'Raider', hp: 1500,  dmg: 55,  speed: 150, cr: 220,  xp: 110, r: 18, color: '#ffb347' },
+  warden: { name: 'Warden', hp: 5000,  dmg: 140, speed: 130, cr: 900,  xp: 450, r: 26, color: '#ff5a7a' },
+};
+const MAPS = [
+  { name: 'Sector Alpha', color: '#0a1230', spawns: { drone: 16 }, portals: [{ x: 3700, y: 1500, to: 1, tx: 300, ty: 1500 }] },
+  { name: 'Sector Beta',  color: '#1a0f2e', spawns: { drone: 8, raider: 12 },
+    portals: [{ x: 300, y: 1500, to: 0, tx: 3600, ty: 1500 }, { x: 3700, y: 1500, to: 2, tx: 300, ty: 1500 }] },
+  { name: 'Sector Gamma', color: '#2a0d12', spawns: { raider: 10, warden: 8 }, portals: [{ x: 300, y: 1500, to: 1, tx: 3600, ty: 1500 }] },
+];
+
+// ---------- state ----------
+const defaultSave = { credits: 500, xp: 0, level: 1, ship: 0, owned: [0], up: { laser: 0, hull: 0, engine: 0 }, map: 0 };
+let save;
+try { save = Object.assign({}, defaultSave, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { save = { ...defaultSave }; }
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
+
+const player = { x: 400, y: 1500, tx: 400, ty: 1500, angle: 0, hp: 0, sh: 0, target: null, cool: 0, lastHit: 0, dead: 0 };
+let enemies = [], bullets = [], effects = [], texts = [];
+let stars = [];
+for (let i = 0; i < 400; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, z: 0.2 + Math.random() * 0.8 });
+let hangarOpen = false, msg = '', msgT = 0;
+const cam = { x: 0, y: 0 };
+const mouse = { x: 0, y: 0 };
+
+const stat = {
+  maxHp: () => SHIPS[save.ship].hp * (1 + 0.1 * save.up.hull) * (1 + 0.05 * (save.level - 1)),
+  maxSh: () => stat.maxHp() * 0.5,
+  speed: () => SHIPS[save.ship].speed * (1 + 0.05 * save.up.engine),
+  dmg: () => SHIPS[save.ship].dmg * (1 + 0.1 * save.up.laser) * (1 + 0.05 * (save.level - 1)),
+  xpNeed: () => Math.floor(100 * Math.pow(1.5, save.level - 1)),
+};
+const say = (t) => { msg = t; msgT = 3; };
+const map = () => MAPS[save.map];
+
+function loadMap(i, x, y) {
+  save.map = i;
+  player.x = player.tx = x; player.y = player.ty = y;
+  player.target = null; bullets = [];
+  enemies = [];
+  for (const [type, n] of Object.entries(map().spawns)) for (let k = 0; k < n; k++) spawn(type);
+  persist();
+}
+function spawn(type) {
+  const t = ENEMY_TYPES[type];
+  let x, y;
+  do { x = 300 + Math.random() * (W - 600); y = 200 + Math.random() * (H - 400); } while (Math.hypot(x - player.x, y - player.y) < 500);
+  enemies.push({ type, x, y, hp: t.hp, maxHp: t.hp, angle: 0, wx: x, wy: y, wt: 0, cool: 0, aggro: false });
+}
+function respawn() {
+  save.credits = Math.floor(save.credits * 0.9);
+  loadMap(0, 400, 1500);
+  player.hp = stat.maxHp(); player.sh = stat.maxSh(); player.dead = 0;
+  say('Ship destroyed. Lost 10% credits.');
+}
+loadMap(save.map, save.map === 0 ? 400 : 400, 1500);
+player.hp = stat.maxHp(); player.sh = stat.maxSh();
+
+// ---------- input ----------
+function resize() { cv.width = innerWidth; cv.height = innerHeight; }
+addEventListener('resize', resize); resize();
+const toWorld = (sx, sy) => ({ x: sx + cam.x, y: sy + cam.y });
+cv.addEventListener('mousemove', e => { mouse.x = e.offsetX; mouse.y = e.offsetY; });
+cv.addEventListener('mousedown', e => {
+  if (hangarOpen || player.dead) return;
+  const p = toWorld(e.offsetX, e.offsetY);
+  const en = enemies.find(o => Math.hypot(o.x - p.x, o.y - p.y) < ENEMY_TYPES[o.type].r + 14);
+  if (en) { player.target = en; return; }
+  // minimap click
+  const mm = miniRect();
+  if (e.offsetX >= mm.x && e.offsetX <= mm.x + mm.w && e.offsetY >= mm.y && e.offsetY <= mm.y + mm.h) {
+    player.tx = (e.offsetX - mm.x) / mm.w * W; player.ty = (e.offsetY - mm.y) / mm.h * H; return;
+  }
+  player.target = null;
+  player.tx = Math.max(0, Math.min(W, p.x)); player.ty = Math.max(0, Math.min(H, p.y));
+  effects.push({ x: player.tx, y: player.ty, t: 0.5, kind: 'ping' });
+});
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'h') toggleHangar();
+  else if (k === 'j' && !hangarOpen) usePortal();
+  else if (k === 'escape') { player.target = null; if (hangarOpen) toggleHangar(); }
+  else if (k === ' ') { e.preventDefault(); const n = nearestEnemy(); if (n) player.target = n; }
+});
+function nearestEnemy() {
+  let b = null, bd = 1e9;
+  for (const e of enemies) { const d = Math.hypot(e.x - player.x, e.y - player.y); if (d < bd) { bd = d; b = e; } }
+  return b;
+}
+function usePortal() {
+  for (const p of map().portals) {
+    if (Math.hypot(p.x - player.x, p.y - player.y) < 120) {
+      loadMap(p.to, p.tx, p.ty); say('Entered ' + map().name); return;
+    }
+  }
+  say('No portal in range (get closer and press J)');
+}
+
+// ---------- hangar ----------
+const hEl = document.getElementById('hangar');
+document.getElementById('hclose').onclick = () => toggleHangar();
+function toggleHangar() {
+  hangarOpen = !hangarOpen;
+  hEl.classList.toggle('hidden', !hangarOpen);
+  if (hangarOpen) renderHangar();
+}
+const upCost = (u) => Math.floor(u.base * Math.pow(1.6, save.up[u.key]));
+function renderHangar() {
+  document.getElementById('hcredits').textContent = 'Credits: ' + save.credits;
+  const sh = document.getElementById('ships'); sh.innerHTML = '';
+  SHIPS.forEach((s, i) => {
+    const owned = save.owned.includes(i), cur = save.ship === i;
+    const d = document.createElement('div'); d.className = 'card';
+    d.innerHTML = `<b style="color:${s.color}">${s.name}</b>Hull ${s.hp} · Speed ${s.speed} · Laser ${s.dmg}<br>`;
+    const b = document.createElement('button');
+    b.textContent = cur ? 'Equipped' : owned ? 'Equip' : 'Buy ' + s.price;
+    b.disabled = cur || (!owned && save.credits < s.price);
+    b.onclick = () => {
+      if (!owned) { save.credits -= s.price; save.owned.push(i); }
+      save.ship = i; player.hp = stat.maxHp(); player.sh = stat.maxSh(); persist(); renderHangar();
+    };
+    d.appendChild(b); sh.appendChild(d);
+  });
+  const up = document.getElementById('upgrades'); up.innerHTML = '';
+  UPGRADES.forEach(u => {
+    const lv = save.up[u.key], cost = upCost(u);
+    const d = document.createElement('div'); d.className = 'card';
+    d.innerHTML = `<b>${u.name} (Lv ${lv}/${MAX_UP})</b>${u.desc}<br>`;
+    const b = document.createElement('button');
+    b.textContent = lv >= MAX_UP ? 'Maxed' : 'Upgrade ' + cost;
+    b.disabled = lv >= MAX_UP || save.credits < cost;
+    b.onclick = () => { save.credits -= cost; save.up[u.key]++; persist(); renderHangar(); };
+    d.appendChild(b); up.appendChild(d);
+  });
+}
+
+// ---------- update ----------
+function addText(x, y, s, c) { texts.push({ x, y, s, c, t: 1 }); }
+function damagePlayer(d) {
+  player.lastHit = 0;
+  const s = Math.min(player.sh, d * 0.7); player.sh -= s; player.hp -= d - s;
+  addText(player.x, player.y - 30, Math.round(d), '#ff6a6a');
+  if (player.hp <= 0 && !player.dead) {
+    player.dead = 3; effects.push({ x: player.x, y: player.y, t: 0.8, kind: 'boom' });
+  }
+}
+function update(dt) {
+  msgT -= dt;
+  if (player.dead) { player.dead -= dt; if (player.dead <= 0) respawn(); return; }
+  // movement
+  const dx = player.tx - player.x, dy = player.ty - player.y, dist = Math.hypot(dx, dy);
+  let tgt = player.target && enemies.includes(player.target) ? player.target : (player.target = null);
+  if (tgt) {
+    const d = Math.hypot(tgt.x - player.x, tgt.y - player.y);
+    if (d > 320) { player.tx = tgt.x; player.ty = tgt.y; }
+    else { player.tx = player.x; player.ty = player.y; }
+    player.angle = Math.atan2(tgt.y - player.y, tgt.x - player.x);
+  }
+  if (dist > 4) {
+    const s = Math.min(stat.speed() * dt, dist);
+    player.x += dx / dist * s; player.y += dy / dist * s;
+    if (!tgt) player.angle = Math.atan2(dy, dx);
+  }
+  // regen
+  player.lastHit += dt;
+  if (player.lastHit > 4) player.sh = Math.min(stat.maxSh(), player.sh + stat.maxSh() * 0.08 * dt);
+  // fire
+  player.cool -= dt;
+  if (tgt && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400 && player.cool <= 0) {
+    player.cool = 0.5;
+    const dmg = stat.dmg() * (0.9 + Math.random() * 0.2);
+    bullets.push({ x: player.x, y: player.y, tx: tgt, dmg, from: 'p', speed: 900 });
+    tgt.aggro = true;
+  }
+  // enemies
+  for (const e of enemies) {
+    const t = ENEMY_TYPES[e.type];
+    const d = Math.hypot(player.x - e.x, player.y - e.y);
+    if (!e.aggro && d < 350) e.aggro = true;
+    if (e.aggro && d > 1200) e.aggro = false;
+    if (e.aggro) {
+      e.angle = Math.atan2(player.y - e.y, player.x - e.x);
+      if (d > 260) { e.x += Math.cos(e.angle) * t.speed * dt; e.y += Math.sin(e.angle) * t.speed * dt; }
+      e.cool -= dt;
+      if (d < 380 && e.cool <= 0) {
+        e.cool = 1.0;
+        bullets.push({ x: e.x, y: e.y, tx: player, dmg: t.dmg, from: 'e', speed: 600 });
+      }
+    } else {
+      e.wt -= dt;
+      if (e.wt <= 0) { e.wt = 2 + Math.random() * 3; e.wx = e.x + (Math.random() - 0.5) * 400; e.wy = e.y + (Math.random() - 0.5) * 400; }
+      const wd = Math.hypot(e.wx - e.x, e.wy - e.y);
+      if (wd > 4) { e.angle = Math.atan2(e.wy - e.y, e.wx - e.x); e.x += Math.cos(e.angle) * 40 * dt; e.y += Math.sin(e.angle) * 40 * dt; }
+    }
+    e.x = Math.max(50, Math.min(W - 50, e.x)); e.y = Math.max(50, Math.min(H - 50, e.y));
+  }
+  // bullets
+  for (const b of bullets) {
+    const tx = b.tx.x, ty = b.tx.y, d = Math.hypot(tx - b.x, ty - b.y), s = b.speed * dt;
+    if (d <= s + 8 || (b.from === 'p' && !enemies.includes(b.tx))) {
+      b.done = true;
+      if (b.from === 'p') {
+        if (enemies.includes(b.tx)) { b.tx.hp -= b.dmg; b.tx.aggro = true; addText(b.tx.x, b.tx.y - 25, Math.round(b.dmg), '#ffe066'); }
+      } else if (!player.dead) damagePlayer(b.dmg);
+    } else { b.x += (tx - b.x) / d * s; b.y += (ty - b.y) / d * s; }
+  }
+  bullets = bullets.filter(b => !b.done);
+  // deaths
+  for (const e of enemies) if (e.hp <= 0) {
+    const t = ENEMY_TYPES[e.type];
+    save.credits += t.cr; save.xp += t.xp;
+    addText(e.x, e.y - 40, `+${t.cr}cr +${t.xp}xp`, '#7dffb0');
+    effects.push({ x: e.x, y: e.y, t: 0.6, kind: 'boom' });
+    while (save.xp >= stat.xpNeed()) {
+      save.xp -= stat.xpNeed(); save.level++;
+      player.hp = stat.maxHp(); player.sh = stat.maxSh(); say('Level up! Now level ' + save.level);
+    }
+    const typ = e.type;
+    setTimeout(() => { if (enemies.length < 60) spawn(typ); }, 5000);
+    e.dead = true; persist();
+  }
+  enemies = enemies.filter(e => !e.dead);
+  for (const f of effects) f.t -= dt; effects = effects.filter(f => f.t > 0);
+  for (const f of texts) { f.t -= dt; f.y -= 30 * dt; } texts = texts.filter(f => f.t > 0);
+  cam.x = Math.max(0, Math.min(W - cv.width, player.x - cv.width / 2));
+  cam.y = Math.max(0, Math.min(H - cv.height, player.y - cv.height / 2));
+  if (cv.width > W) cam.x = (W - cv.width) / 2;
+  if (cv.height > H) cam.y = (H - cv.height) / 2;
+}
+
+// ---------- render ----------
+function miniRect() { const w = 180, h = 135; return { x: cv.width - w - 12, y: cv.height - h - 12, w, h }; }
+function ship(x, y, a, r, color) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  ctx.fillStyle = color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(r * 1.4, 0); ctx.lineTo(-r, r * 0.9); ctx.lineTo(-r * 0.5, 0); ctx.lineTo(-r, -r * 0.9); ctx.closePath();
+  ctx.fill(); ctx.stroke(); ctx.restore();
+}
+function bar(x, y, w, f, c) {
+  ctx.fillStyle = '#0008'; ctx.fillRect(x, y, w, 5);
+  ctx.fillStyle = c; ctx.fillRect(x, y, w * Math.max(0, Math.min(1, f)), 5);
+}
+function render() {
+  ctx.fillStyle = map().color; ctx.fillRect(0, 0, cv.width, cv.height);
+  for (const s of stars) {
+    const x = ((s.x - cam.x * s.z) % W + W) % W, y = ((s.y - cam.y * s.z) % H + H) % H;
+    if (x < cv.width && y < cv.height) { ctx.fillStyle = `rgba(255,255,255,${s.z})`; ctx.fillRect(x, y, s.z * 2, s.z * 2); }
+  }
+  ctx.save(); ctx.translate(-cam.x, -cam.y);
+  ctx.strokeStyle = '#ff4d4d55'; ctx.lineWidth = 3; ctx.strokeRect(0, 0, W, H);
+  const t = performance.now() / 1000;
+  for (const p of map().portals) {
+    ctx.strokeStyle = '#b06bff'; ctx.lineWidth = 4;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(p.x, p.y, 40 + i * 12 + Math.sin(t * 3 + i) * 4, 0, 7); ctx.globalAlpha = 1 - i * 0.3; ctx.stroke(); }
+    ctx.globalAlpha = 1; ctx.fillStyle = '#d9b8ff'; ctx.textAlign = 'center'; ctx.font = '14px system-ui';
+    ctx.fillText('→ ' + MAPS[p.to].name, p.x, p.y - 80);
+  }
+  for (const f of effects) {
+    if (f.kind === 'ping') { ctx.strokeStyle = '#6fa8ff'; ctx.beginPath(); ctx.arc(f.x, f.y, 25 * (1 - f.t * 2 + 0.3), 0, 7); ctx.stroke(); }
+    else { ctx.fillStyle = `rgba(255,160,60,${f.t})`; ctx.beginPath(); ctx.arc(f.x, f.y, 70 * (1 - f.t), 0, 7); ctx.fill(); }
+  }
+  for (const e of enemies) {
+    const et = ENEMY_TYPES[e.type];
+    ship(e.x, e.y, e.angle, et.r, et.color);
+    bar(e.x - 20, e.y - et.r - 14, 40, e.hp / e.maxHp, '#ff5a5a');
+    ctx.fillStyle = '#ccd'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(et.name, e.x, e.y - et.r - 18);
+    if (e === player.target) { ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y, et.r + 12, 0, 7); ctx.stroke(); }
+  }
+  if (!player.dead) {
+    if (player.target && Math.hypot(player.target.x - player.x, player.target.y - player.y) <= 400) {
+      ctx.strokeStyle = '#ffe06655'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(player.x, player.y, 400, 0, 7); ctx.stroke();
+    }
+    ship(player.x, player.y, player.angle, 18, SHIPS[save.ship].color);
+    bar(player.x - 25, player.y + 28, 50, player.hp / stat.maxHp(), '#4dff88');
+    bar(player.x - 25, player.y + 35, 50, player.sh / stat.maxSh(), '#4da3ff');
+  }
+  for (const b of bullets) {
+    ctx.strokeStyle = b.from === 'p' ? '#ffee55' : '#ff5555'; ctx.lineWidth = 3;
+    const d = Math.hypot(b.tx.x - b.x, b.tx.y - b.y) || 1;
+    ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + (b.tx.x - b.x) / d * 14, b.y + (b.tx.y - b.y) / d * 14); ctx.stroke();
+  }
+  for (const f of texts) { ctx.globalAlpha = f.t; ctx.fillStyle = f.c; ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center'; ctx.fillText(f.s, f.x, f.y); }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  hud();
+}
+function hud() {
+  ctx.textAlign = 'left'; ctx.font = '14px system-ui';
+  ctx.fillStyle = '#0009'; ctx.fillRect(10, 10, 250, 112);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(`${map().name} · ${SHIPS[save.ship].name}`, 20, 30);
+  ctx.fillText(`Level ${save.level}   Credits ${save.credits}`, 20, 50);
+  bar(20, 60, 230, player.hp / stat.maxHp(), '#4dff88'); ctx.fillText('Hull', 20, 82);
+  bar(20, 88, 230, player.sh / stat.maxSh(), '#4da3ff'); ctx.fillText('Shield', 20, 110);
+  ctx.fillStyle = '#0009'; ctx.fillRect(10, 126, 250, 20);
+  ctx.fillStyle = '#b06bff'; ctx.fillRect(10, 126, 250 * save.xp / stat.xpNeed(), 20);
+  ctx.fillStyle = '#fff'; ctx.fillText(`XP ${save.xp}/${stat.xpNeed()}`, 20, 141);
+  ctx.fillStyle = '#9ab'; ctx.font = '12px system-ui';
+  ctx.fillText('Click: move/target · Space: nearest enemy · J: portal · H: hangar', 12, cv.height - 12);
+  if (player.target && enemies.includes(player.target)) {
+    const e = player.target, et = ENEMY_TYPES[e.type];
+    ctx.fillStyle = '#0009'; ctx.fillRect(cv.width / 2 - 100, 10, 200, 36);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(`${et.name} ${Math.max(0, Math.ceil(e.hp))}/${e.maxHp}`, cv.width / 2, 26);
+    bar(cv.width / 2 - 90, 32, 180, e.hp / e.maxHp, '#ff5a5a');
+  }
+  if (msgT > 0) { ctx.fillStyle = '#ffd24a'; ctx.font = 'bold 18px system-ui'; ctx.textAlign = 'center'; ctx.fillText(msg, cv.width / 2, 90); }
+  if (player.dead) { ctx.fillStyle = '#ff6a6a'; ctx.font = 'bold 32px system-ui'; ctx.textAlign = 'center'; ctx.fillText('SHIP DESTROYED', cv.width / 2, cv.height / 2); }
+  // portal prompt
+  for (const p of map().portals) if (Math.hypot(p.x - player.x, p.y - player.y) < 120) {
+    ctx.fillStyle = '#d9b8ff'; ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Press J to jump to ' + MAPS[p.to].name, cv.width / 2, cv.height - 50);
+  }
+  // minimap
+  const m = miniRect();
+  ctx.fillStyle = '#000b'; ctx.fillRect(m.x, m.y, m.w, m.h); ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 1; ctx.strokeRect(m.x, m.y, m.w, m.h);
+  const mx = x => m.x + x / W * m.w, my = y => m.y + y / H * m.h;
+  ctx.fillStyle = '#b06bff'; for (const p of map().portals) ctx.fillRect(mx(p.x) - 3, my(p.y) - 3, 6, 6);
+  for (const e of enemies) { ctx.fillStyle = ENEMY_TYPES[e.type].color; ctx.fillRect(mx(e.x) - 1, my(e.y) - 1, 3, 3); }
+  ctx.fillStyle = '#fff'; ctx.fillRect(mx(player.x) - 2, my(player.y) - 2, 5, 5);
+  ctx.strokeStyle = '#fff6'; ctx.strokeRect(mx(cam.x), my(cam.y), cv.width / W * m.w, cv.height / H * m.h);
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!hangarOpen) update(dt); else msgT -= dt;
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__game = { save, player, enemies: () => enemies, stat };
+})();

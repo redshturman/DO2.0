@@ -1,0 +1,31 @@
+# Starfall Drift
+
+An original offline, single-player top-down space combat game for the browser (HTML Canvas, plain JavaScript, no dependencies).
+
+## Run
+
+Open `index.html` in a browser, or serve the folder:
+
+```
+npx serve .        # or: python -m http.server 8000
+```
+
+## Controls
+
+| Input | Action |
+|---|---|
+| Left click on space | Fly there |
+| Left click on enemy | Target it; your ship closes in and fires lasers automatically (range 400) |
+| Click on minimap | Fly to that position |
+| Space | Target nearest enemy |
+| J | Jump through a nearby portal |
+| H | Open/close hangar |
+| Esc | Clear target / close hangar |
+
+## Features
+
+- Three maps (Alpha → Beta → Gamma) connected by portals, with tougher NPCs deeper in.
+- Credits and XP from kills; levels boost hull and damage.
+- Hangar: buy/equip ships (Scout, Striker, Dreadnought) and upgrade lasers, hull and engines.
+- Minimap, shields that regenerate out of combat, respawn on death (10% credit penalty).
+- Progress is saved in `localStorage`.

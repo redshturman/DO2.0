@@ -1,0 +1,13 @@
+html,body{margin:0;height:100%;background:#05060d;overflow:hidden;font-family:system-ui,sans-serif;color:#dfe8ff}
+canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
+.hidden{display:none!important}
+#hangar{position:fixed;inset:0;background:rgba(3,5,12,.8);display:flex;align-items:center;justify-content:center}
+.panel{background:#0e1426;border:1px solid #3c6cff;border-radius:8px;padding:16px 24px;max-width:760px;width:90%}
+.panel h2{margin:0 0 8px}.panel small{color:#ffd24a;margin-left:12px}
+.panel h3{margin:12px 0 6px;color:#7fb0ff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.card{background:#16203a;border:1px solid #2b3d6b;border-radius:6px;padding:8px;font-size:13px}
+.card b{display:block;margin-bottom:4px}
+.card button,#hclose{margin-top:6px;background:#2a5cff;color:#fff;border:0;border-radius:4px;padding:5px 10px;cursor:pointer}
+.card button:disabled{background:#3a3f55;color:#889;cursor:default}
+#hclose{margin-top:14px}
