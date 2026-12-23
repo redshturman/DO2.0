@@ -18,6 +18,11 @@ const UPGRADES = [
 ];
 const MAX_UP = 10;
 const STATION = { x: 400, y: 1500, r: 220 };
+const AMMO = [
+  { name: 'Standard', mult: 1, cost: 0, color: '#ffee55' },
+  { name: 'Heavy',    mult: 2, cost: 2, color: '#ff9a3c' },
+  { name: 'Elite',    mult: 3, cost: 5, color: '#ff4dd2' },
+];
 const ENEMY_TYPES = {
   drone:  { name: 'Drone',  hp: 400,   dmg: 18,  speed: 120, cr: 60,   xp: 30,  r: 14, color: '#9be07a' },
   raider: { name: 'Raider', hp: 1500,  dmg: 55,  speed: 150, cr: 220,  xp: 110, r: 18, color: '#ffb347' },
@@ -36,8 +41,8 @@ let save;
 try { save = Object.assign({}, defaultSave, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { save = { ...defaultSave }; }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
-const player = { x: 400, y: 1500, tx: 400, ty: 1500, angle: 0, hp: 0, sh: 0, target: null, cool: 0, lastHit: 0, dead: 0 };
-let enemies = [], bullets = [], effects = [], texts = [];
+const player = { x: 400, y: 1500, tx: 400, ty: 1500, angle: 0, hp: 0, sh: 0, target: null, cool: 0, lastHit: 0, dead: 0, ammo: 0 };
+let enemies = [], bullets = [], effects = [], texts = [], boxes = [];
 let stars = [];
 for (let i = 0; i < 400; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, z: 0.2 + Math.random() * 0.8 });
 let hangarOpen = false, msg = '', msgT = 0;
@@ -101,6 +106,7 @@ addEventListener('keydown', e => {
   if (k === 'h') toggleHangar();
   else if (k === 'j' && !hangarOpen) usePortal();
   else if (k === 'escape') { player.target = null; if (hangarOpen) toggleHangar(); }
+  else if (k >= '1' && k <= '3') { player.ammo = +k - 1; say('Ammo: ' + AMMO[player.ammo].name + (AMMO[player.ammo].cost ? ` (${AMMO[player.ammo].cost} cr/shot)` : '')); }
   else if (k === ' ') { e.preventDefault(); const n = nearestEnemy(); if (n) player.target = n; }
 });
 function nearestEnemy() {
@@ -196,8 +202,11 @@ function update(dt) {
   player.cool -= dt;
   if (tgt && Math.hypot(tgt.x - player.x, tgt.y - player.y) <= 400 && player.cool <= 0) {
     player.cool = 0.5;
-    const dmg = stat.dmg() * (0.9 + Math.random() * 0.2);
-    bullets.push({ x: player.x, y: player.y, tx: tgt, dmg, from: 'p', speed: 900 });
+    let mult = 1, ammo = AMMO[player.ammo];
+    if (ammo.cost && save.credits >= ammo.cost) { save.credits -= ammo.cost; mult = ammo.mult; }
+    else if (ammo.cost) { player.ammo = 0; say('Out of credits for ammo - switched to Standard'); }
+    const dmg = stat.dmg() * mult * (0.9 + Math.random() * 0.2);
+    bullets.push({ x: player.x, y: player.y, tx: tgt, dmg, from: 'p', speed: 900, color: AMMO[player.ammo].color });
     tgt.aggro = true;
   }
   // enemies
@@ -237,6 +246,7 @@ function update(dt) {
   for (const e of enemies) if (e.hp <= 0) {
     const t = ENEMY_TYPES[e.type];
     save.credits += t.cr; save.xp += t.xp;
+    if (Math.random() < 0.4) boxes.push({ x: e.x, y: e.y, v: Math.round(t.cr * (0.5 + Math.random())), t: 30 });
     addText(e.x, e.y - 40, `+${t.cr}cr +${t.xp}xp`, '#7dffb0');
     effects.push({ x: e.x, y: e.y, t: 0.6, kind: 'boom' });
     while (save.xp >= stat.xpNeed()) {
@@ -248,6 +258,11 @@ function update(dt) {
     e.dead = true; persist();
   }
   enemies = enemies.filter(e => !e.dead);
+  for (const b of boxes) {
+    b.t -= dt;
+    if (Math.hypot(b.x - player.x, b.y - player.y) < 70) { save.credits += b.v; addText(b.x, b.y - 20, `+${b.v}cr`, '#ffd24a'); b.t = 0; persist(); }
+  }
+  boxes = boxes.filter(b => b.t > 0);
   for (const f of effects) f.t -= dt; effects = effects.filter(f => f.t > 0);
   for (const f of texts) { f.t -= dt; f.y -= 30 * dt; } texts = texts.filter(f => f.t > 0);
   cam.x = player.x - cv.width / 2;
@@ -291,9 +306,12 @@ function render() {
     if (f.kind === 'ping') { ctx.strokeStyle = '#6fa8ff'; ctx.beginPath(); ctx.arc(f.x, f.y, 25 * (1 - f.t * 2 + 0.3), 0, 7); ctx.stroke(); }
     else { ctx.fillStyle = `rgba(255,160,60,${f.t})`; ctx.beginPath(); ctx.arc(f.x, f.y, 70 * (1 - f.t), 0, 7); ctx.fill(); }
   }
+  for (const b of boxes) {
+    ctx.fillStyle = '#ffd24a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    const s = 9 + Math.sin(t * 5) * 1.5; ctx.fillRect(b.x - s, b.y - s, s * 2, s * 2); ctx.strokeRect(b.x - s, b.y - s, s * 2, s * 2);
+  }
   for (const e of enemies) {
     const et = ENEMY_TYPES[e.type];
-    ship(e.x, e.y, e.angle, et.r, et.color);
     bar(e.x - 20, e.y - et.r - 14, 40, e.hp / e.maxHp, '#ff5a5a');
     ctx.fillStyle = '#ccd'; ctx.font = '11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(et.name, e.x, e.y - et.r - 18);
     if (e === player.target) { ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y, et.r + 12, 0, 7); ctx.stroke(); }
@@ -307,7 +325,7 @@ function render() {
     bar(player.x - 25, player.y + 35, 50, player.sh / stat.maxSh(), '#4da3ff');
   }
   for (const b of bullets) {
-    ctx.strokeStyle = b.from === 'p' ? '#ffee55' : '#ff5555'; ctx.lineWidth = 3;
+    ctx.strokeStyle = b.from === 'p' ? (b.color || '#ffee55') : '#ff5555'; ctx.lineWidth = 3;
     const d = Math.hypot(b.tx.x - b.x, b.tx.y - b.y) || 1;
     ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + (b.tx.x - b.x) / d * 14, b.y + (b.tx.y - b.y) / d * 14); ctx.stroke();
   }
@@ -321,14 +339,14 @@ function hud() {
   ctx.fillStyle = '#0009'; ctx.fillRect(10, 10, 250, 112);
   ctx.fillStyle = '#fff';
   ctx.fillText(`${map().name} · ${SHIPS[save.ship].name}`, 20, 30);
-  ctx.fillText(`Level ${save.level}   Credits ${save.credits}`, 20, 50);
+  ctx.fillText(`Level ${save.level}   Credits ${save.credits}   Ammo [${player.ammo + 1}] ${AMMO[player.ammo].name}`, 20, 50);
   bar(20, 60, 230, player.hp / stat.maxHp(), '#4dff88'); ctx.fillText('Hull', 20, 82);
   bar(20, 88, 230, player.sh / stat.maxSh(), '#4da3ff'); ctx.fillText('Shield', 20, 110);
   ctx.fillStyle = '#0009'; ctx.fillRect(10, 126, 250, 20);
   ctx.fillStyle = '#b06bff'; ctx.fillRect(10, 126, 250 * save.xp / stat.xpNeed(), 20);
   ctx.fillStyle = '#fff'; ctx.fillText(`XP ${save.xp}/${stat.xpNeed()}`, 20, 141);
   ctx.fillStyle = '#9ab'; ctx.font = '12px system-ui';
-  ctx.fillText('Click: move/target · Space: nearest enemy · J: portal · H: hangar', 12, cv.height - 12);
+  ctx.fillText('Click: move/target · Space: nearest · 1-3: ammo · J: portal · H: hangar', 12, cv.height - 12);
   if (player.target && enemies.includes(player.target)) {
     const e = player.target, et = ENEMY_TYPES[e.type];
     ctx.fillStyle = '#0009'; ctx.fillRect(cv.width / 2 - 100, 10, 200, 36);
@@ -347,6 +365,7 @@ function hud() {
   const mx = x => m.x + x / W * m.w, my = y => m.y + y / H * m.h;
   ctx.fillStyle = '#b06bff'; for (const p of map().portals) ctx.fillRect(mx(p.x) - 3, my(p.y) - 3, 6, 6);
   for (const e of enemies) { ctx.fillStyle = ENEMY_TYPES[e.type].color; ctx.fillRect(mx(e.x) - 1, my(e.y) - 1, 3, 3); }
+  ctx.fillStyle = '#ffd24a'; for (const b of boxes) ctx.fillRect(mx(b.x) - 1, my(b.y) - 1, 3, 3);
   ctx.fillStyle = '#fff'; ctx.fillRect(mx(player.x) - 2, my(player.y) - 2, 5, 5);
   ctx.strokeStyle = '#fff6'; ctx.strokeRect(mx(cam.x), my(cam.y), cv.width / W * m.w, cv.height / H * m.h);
 }
@@ -359,5 +378,5 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-window.__game = { save, player, enemies: () => enemies, stat };
+window.__game = { save, player, enemies: () => enemies, boxes: () => boxes, stat };
 })();
