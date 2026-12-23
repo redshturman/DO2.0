@@ -76,7 +76,7 @@ const MAPS = [
 ];
 
 // ---------- state ----------
-const defaultSave = { credits: 500, xp: 0, level: 1, ship: 0, owned: [0], up: { laser: 0, hull: 0, engine: 0 }, map: 0 };
+const defaultSave = { credits: 500, xp: 0, level: 1, ship: 0, owned: [0], up: { laser: 0, hull: 0, engine: 0 }, map: 0, quest: null, questsDone: 0 };
 let save;
 try { save = Object.assign({}, defaultSave, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { save = { ...defaultSave }; }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
@@ -97,6 +97,23 @@ const stat = {
   xpNeed: () => Math.floor(100 * Math.pow(1.5, save.level - 1)),
 };
 const say = (t) => { msg = t; msgT = 3; };
+// Missions: hunt N of a type; reward scales with the target's value. Next one is issued on completion.
+function newQuest() {
+  const pool = Object.keys(ENEMY_TYPES).filter(k => k !== 'overlord' && MAPS.some((m, i) => m.spawns[k] && i <= Math.floor((save.level - 1) / 3)));
+  const type = pool[Math.floor(Math.random() * pool.length)] || 'drone';
+  const t = ENEMY_TYPES[type], goal = 5 + Math.floor(Math.random() * 6);
+  save.quest = { type, goal, n: 0, cr: Math.round(t.cr * goal * 1.5), xp: Math.round(t.xp * goal) };
+}
+function questKill(type) {
+  const q = save.quest;
+  if (!q) return;
+  if (q.type === type && ++q.n >= q.goal) {
+    save.credits += q.cr; save.xp += q.xp; save.questsDone++;
+    say(`Mission complete! +${q.cr}cr +${q.xp}xp`); sfx('level');
+    newQuest();
+  }
+}
+if (!save.quest) newQuest();
 const map = () => MAPS[save.map];
 
 function loadMap(i, x, y) {
@@ -314,6 +331,7 @@ function update(dt) {
     save.credits += t.cr; save.xp += t.xp;
     if (Math.random() < 0.4) boxes.push({ x: e.x, y: e.y, v: Math.round(t.cr * (0.5 + Math.random())), t: 30 });
     addText(e.x, e.y - 40, `+${t.cr}cr +${t.xp}xp`, '#7dffb0');
+    questKill(e.type);
     effects.push({ x: e.x, y: e.y, t: 0.6, kind: 'boom' }); burst(e.x, e.y, 24 + (ENEMY_TYPES[e.type].r | 0), ENEMY_TYPES[e.type].color, 220); sfx('boom');
     while (save.xp >= stat.xpNeed()) {
       save.xp -= stat.xpNeed(); save.level++;
@@ -418,6 +436,15 @@ function hud() {
   ctx.fillStyle = '#0009'; ctx.fillRect(10, 150, 250, 20);
   ctx.fillStyle = '#fff'; ctx.font = '13px system-ui';
   ctx.fillText(`[Q] Repair ${player.cdQ > 0 ? Math.ceil(player.cdQ) + 's' : 'ready'}   [E] Overcharge ${player.boost > 0 ? 'ACTIVE' : player.cdE > 0 ? Math.ceil(player.cdE) + 's' : 'ready'}`, 18, 165);
+  ctx.fillStyle = '#9ab'; ctx.font = '12px system-ui';
+  if (save.quest) {
+    const q = save.quest;
+    ctx.fillStyle = '#0009'; ctx.fillRect(10, 174, 250, 38);
+    ctx.fillStyle = '#ffd24a'; ctx.font = '13px system-ui';
+    ctx.fillText(`Mission: hunt ${q.goal} ${ENEMY_TYPES[q.type].name}s  ${q.n}/${q.goal}`, 18, 190);
+    ctx.fillStyle = '#9ab'; ctx.font = '12px system-ui';
+    ctx.fillText(`Reward ${q.cr}cr +${q.xp}xp`, 18, 206);
+  }
   ctx.fillStyle = '#9ab'; ctx.font = '12px system-ui';
   ctx.fillText('Click: move/target · Space: nearest · 1-3: ammo · J: portal · H: hangar', 12, cv.height - 12);
   if (player.target && enemies.includes(player.target)) {
