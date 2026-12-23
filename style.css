@@ -11,3 +11,10 @@ canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
 .card button,#hclose{margin-top:6px;background:#2a5cff;color:#fff;border:0;border-radius:4px;padding:5px 10px;cursor:pointer}
 .card button:disabled{background:#3a3f55;color:#889;cursor:default}
 #hclose{margin-top:14px}
+/* hangar: same window style as the in-game HUD */
+.panel{background:rgba(8,16,30,.95);border-color:#3d6f9e;border-radius:3px;box-shadow:0 0 40px #1d6fae55;max-height:90vh;overflow:auto}
+.panel h2{margin:-16px -24px 8px;padding:10px 24px;background:linear-gradient(90deg,#1d4a6e,#10233a);color:#bfe6ff;text-transform:uppercase;font-size:16px}
+.panel h3{color:#9fc4e0;text-transform:uppercase;font-size:12px}
+.card{background:#0f1d33;border-color:#2c5478;border-radius:2px}
+.card button,#hclose{background:linear-gradient(#2f86d6,#1b4f86);border-radius:2px}
+.card button:disabled{background:#2a3346}
