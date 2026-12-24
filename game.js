@@ -352,8 +352,8 @@ function previewShip(i, w, h) {
   const keep = ctx; ctx = cvp.getContext('2d');
   const s = SHIPS[i];
   ctx.save(); ctx.fillStyle = '#070d1c'; ctx.fillRect(0, 0, w, h);
-  engine({ x: w / 2, y: h / 2, angle: 0 }, 11 * s.size, s.flame, 0, s.engines, true);
-  drawHull(w / 2, h / 2, 0, 11 * s.size, s.name, s.color, 0);
+  engine({ x: w / 2, y: h / 2, angle: 0 }, 8.5 * s.size, s.flame, 0, s.engines, true);
+  drawHull(w / 2, h / 2, 0, 8.5 * s.size, s.name, s.color, 0);
   ctx.restore(); ctx = keep;
   return cvp;
 }
@@ -614,8 +614,47 @@ const HULLS = {
   warden:      [[1.1, .4], [.9, .95], [0, .75], [-.3, 1.25], [-1.1, .9], [-.9, .3]],
   overlord:    [[1.2, .2], [1.5, .75], [.4, .6], [.3, 1.3], [-.4, .95], [-1.1, 1.35], [-1, .5], [-1.4, .2]],
 };
+// Player ships: per-tier layered vector designs (units of r, nose toward +x). wings/fus are half outlines mirrored over the x axis.
+const SHIP_ART = [
+  { fus: [[1.7, 0], [.9, .2], [-.4, .3], [-1, .22], [-1, 0]], wings: [[[.3, .2], [-.3, 1.0], [-.95, 1.05], [-.7, .25]]], pods: [], nz: [0] },
+  { fus: [[1.8, 0], [.8, .28], [-.5, .38], [-1.05, .3], [-1.05, 0]], wings: [[[.7, .25], [.2, 1.05], [-.5, 1.25], [-.95, .5]], [[.1, .3], [-.5, .75], [-.9, .45]]], pods: [[.5, .62, .7, .09]], nz: [-.4, .4] },
+  { fus: [[1.7, 0], [1, .3], [-.3, .48], [-1.15, .42], [-1.15, 0]], wings: [[[.6, .3], [.4, 1.35], [-.3, 1.4], [-1, .6]]], pods: [[.7, .85, .9, .12], [.5, 1.2, .6, .09]], nz: [-.55, 0, .55] },
+  { fus: [[2, 0], [1.1, .22], [.1, .4], [-1, .38], [-1.2, .2], [-1.2, 0]], wings: [[[.9, .2], [.1, .7], [.5, 1.7], [-.3, 1.5], [-.5, .8], [-1.1, .65]], [[-.2, .5], [-.8, 1.15], [-1.15, .85], [-.9, .4]]], pods: [[1, 1.0, .9, .09]], nz: [-.5, .5] },
+  { fus: [[1.7, .16], [1.45, .5], [.4, .6], [-.9, .62], [-1.3, .45], [-1.3, 0]], wings: [[[.9, .55], [.8, 1.55], [-.2, 1.85], [-.9, 1.5], [-.5, .7]], [[.1, .6], [-.4, 1.2], [-1.3, 1.1], [-1.1, .55]]], pods: [[.9, 1.0, 1.0, .13], [.7, 1.5, .8, .1]], nz: [-.7, -.25, .25, .7] },
+  { fus: [[1.9, .2], [1.6, .55], [.6, .7], [-.9, .75], [-1.5, .55], [-1.5, 0]], wings: [[[1, .7], [1.0, 1.8], [.1, 2.1], [-.6, 1.8], [-.4, .8]], [[.2, .7], [-.5, 1.6], [-1.5, 1.45], [-1.4, .65]], [[-.2, .6], [-1, 2.0], [-1.6, 1.9], [-1.5, .9]]], pods: [[1.1, 1.2, 1.1, .14], [.8, 1.7, .9, .11], [.4, .45, 1.3, .1]], nz: [-.8, -.4, 0, .4, .8] },
+];
+function shipArt(r, tier, color) {
+  const A = SHIP_ART[tier], mir = (poly) => poly.concat(poly.slice().reverse().map(([px, py]) => [px, -py]));
+  const path = (poly, k = 1) => { ctx.beginPath(); poly.forEach(([px, py], i) => ctx[i ? 'lineTo' : 'moveTo'](px * r * k, py * r * k)); ctx.closePath(); };
+  const wing = ctx.createLinearGradient(0, -r * 2, 0, r * 2);
+  wing.addColorStop(0, '#3a4560'); wing.addColorStop(.5, '#8a97b3'); wing.addColorStop(1, '#3a4560');
+  A.wings.forEach((w, wi) => {
+    const poly = mir(w);
+    path(poly); ctx.fillStyle = wi ? '#2c3550' : wing; ctx.fill(); ctx.strokeStyle = '#080c14'; ctx.lineWidth = Math.max(1, r * .08); ctx.stroke();
+    path(poly, .72); ctx.fillStyle = color; ctx.globalAlpha = .28 + wi * .08; ctx.fill(); ctx.globalAlpha = 1; // accent panel
+    ctx.strokeStyle = '#ffffff30'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(w[0][0] * r, w[0][1] * r); ctx.lineTo(w[1][0] * r, w[1][1] * r); ctx.moveTo(w[0][0] * r, -w[0][1] * r); ctx.lineTo(w[1][0] * r, -w[1][1] * r); ctx.stroke();
+  });
+  for (const [px, py, len, wd] of A.pods) for (const sy of [-1, 1]) { // weapon pods with glowing muzzles
+    ctx.fillStyle = '#20283a'; ctx.fillRect((px - len) * r + r * .6, sy * py * r - wd * r, len * r, wd * r * 2);
+    ctx.fillStyle = color; ctx.fillRect((px - len) * r + r * .6 + len * r - r * .1, sy * py * r - wd * r * .6, r * .12, wd * r * 1.2);
+  }
+  for (const oy of A.nz) { ctx.fillStyle = '#10141f'; ctx.fillRect(-r * 1.25, oy * r * .9 - r * .1, r * .3, r * .2); } // nozzles
+  const fus = mir(A.fus), body = ctx.createLinearGradient(0, -r * .7, 0, r * .7);
+  body.addColorStop(0, '#e8eefc'); body.addColorStop(.5, '#7c89a6'); body.addColorStop(1, '#2b3347');
+  path(fus); ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = '#080c14'; ctx.lineWidth = Math.max(1, r * .09); ctx.stroke();
+  ctx.fillStyle = color; ctx.globalAlpha = .85; ctx.fillRect(-r * .9, -r * .05, r * 1.2, r * .1); ctx.globalAlpha = 1; // centre stripe
+  ctx.strokeStyle = '#0006'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let i = 0; i < 2 + tier; i++) { const px = -r * .9 + i * r * .32; ctx.moveTo(px, -r * .3); ctx.lineTo(px, r * .3); } ctx.stroke(); // panel lines
+  const cx = r * (.55 + tier * .02), cg = ctx.createRadialGradient(cx, -r * .06, 0, cx, 0, r * .4);
+  cg.addColorStop(0, '#ffffff'); cg.addColorStop(.4, '#7fe0ff'); cg.addColorStop(1, '#14507a');
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(cx, 0, r * (.4 + tier * .02), r * .17, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#080c14'; ctx.lineWidth = 1; ctx.stroke();
+  const on = Math.sin(performance.now() / 180 + tier) > 0, tip = A.wings[0][Math.min(2, A.wings[0].length - 1)];
+  for (const sy of [-1, 1]) { ctx.fillStyle = on ? (sy > 0 ? '#ff4d4d' : '#4dff7a') : '#333'; ctx.beginPath(); ctx.arc(tip[0] * r, sy * tip[1] * r, Math.max(1.5, r * .09), 0, 7); ctx.fill(); }
+}
 function drawHull(x, y, a, r, key, color) {
   const half = HULLS[key] || HULLS.drone;
+  const sTier = SHIPS.findIndex(s => s.name === key);
+  if (sTier >= 0) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); shipArt(r, sTier, color); ctx.restore(); return; }
   const pts = half.concat(half.slice().reverse().map(([px, py]) => [px, -py]));
   const path = (k) => { ctx.beginPath(); pts.forEach(([px, py], i) => ctx[i ? 'lineTo' : 'moveTo'](px * r * k, py * r * k)); ctx.closePath(); };
   const tier = SHIPS.findIndex(s => s.name === key);
@@ -927,12 +966,10 @@ function hud() {
   ctx.stroke();
   ctx.strokeStyle = '#b98bff'; ctx.lineWidth = 2; for (const p of map().portals) { ctx.beginPath(); ctx.arc(mx(p.x), my(p.y), 4, 0, 7); ctx.stroke(); }
   if (save.map === 0) { ctx.fillStyle = '#4dffb0'; ctx.fillRect(mx(STATION.x) - 3, my(STATION.y) - 3, 6, 6); }
-  const blink = Math.sin(performance.now() / 150) > 0;
   for (const e of enemies) {
     const cl = e.type === 'overlord' ? 3 : ENEMY_TYPES[e.type].tier || 0, X = mx(e.x), Y = my(e.y);
     if (!cl) { ctx.fillStyle = '#ff5252'; ctx.fillRect(X - 1.5, Y - 1.5, 3, 3); continue; }
-    if (cl === 2 && !blink) continue;
-    const s = [0, 4, 6, 9][cl];
+    const s = [0, 4, 6.5, 9][cl];
     ctx.fillStyle = ['', '#ffd24a', '#ff4dc4', '#c14dff'][cl]; ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(X, Y - s); ctx.lineTo(X + s, Y); ctx.lineTo(X, Y + s); ctx.lineTo(X - s, Y); ctx.closePath(); ctx.fill(); ctx.stroke();
   }
