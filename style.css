@@ -1,4 +1,4 @@
-html,body{margin:0;height:100%;background:#05060d;overflow:hidden;font-family:system-ui,sans-serif;color:#dfe8ff}
+﻿html,body{margin:0;height:100%;background:#05060d;overflow:hidden;font-family:system-ui,sans-serif;color:#dfe8ff}
 canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
 .hidden{display:none!important}
 #hangar{position:fixed;inset:0;background:rgba(3,5,12,.8);display:flex;align-items:center;justify-content:center}
@@ -21,4 +21,4 @@ canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
 .card button,#hclose{background:linear-gradient(#2f86d6,#1b4f86);border-radius:2px}
 .card button:disabled{background:#2a3346}
 .card.wide{grid-column:1/-1}
-.card .prev{display:block;width:100%;max-width:160px;margin-bottom:6px;border-radius:2px}
+.card .prev{display:block;width:100%;max-width:220px;margin-bottom:6px;border-radius:2px}
