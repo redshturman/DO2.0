@@ -22,9 +22,10 @@ const UPGRADES = [
   { key: 'repair',  name: 'Repair Rate',    desc: '+25% repair HP/s (Q and DMZ) / level', w: 0.8 },
 ];
 const MISSILES = [
-  { name: 'Rocket',  dmg: 300,  price: 8,   color: '#ffb36b' },
-  { name: 'Seeker',  dmg: 900,  price: 30,  color: '#7fe4ff' },
-  { name: 'Warhead', dmg: 2500, price: 100, color: '#ff5ad2' },
+  { name: 'Dart',    dmg: 150, price: 5,  color: '#ffd9a8' },
+  { name: 'Rocket',  dmg: 300, price: 12, color: '#ffb36b' },
+  { name: 'Seeker',  dmg: 450, price: 24, color: '#7fe4ff' },
+  { name: 'Warhead', dmg: 600, price: 40, color: '#ff5ad2' },
 ];
 const MISSILE_RANGE = 600;
 const MAX_UP = 12;
@@ -68,9 +69,10 @@ function burst(x, y, n, color, speed) {
   }
 }
 const AMMO = [
-  { name: 'Standard', mult: 1, cost: 0, color: '#ffee55' },
-  { name: 'Heavy',    mult: 2, cost: 2, color: '#ff9a3c' },
-  { name: 'Elite',    mult: 3, cost: 5, color: '#ff4dd2' },
+  { name: 'Pulse',    mult: 0.5, cost: 0, color: '#c8e8ff' },
+  { name: 'Standard', mult: 1,   cost: 1, color: '#ffee55' },
+  { name: 'Heavy',    mult: 1.5, cost: 2, color: '#ff9a3c' },
+  { name: 'Elite',    mult: 2,   cost: 4, color: '#ff4dd2' },
 ];
 const ENEMY_TYPES = {
   drone:  { name: 'Drone',  hp: 400,   dmg: 18,  speed: 120, cr: 15,   xp: 150,  r: 14, color: '#9be07a' },
@@ -138,14 +140,16 @@ function normSave(s) {
   s.up = fixed;
   s.xp = Math.max(0, Math.min(+s.xp || 0, xpFor(s.level || 1) - 1));
   delete s.missiles;
-  if (!MISSILES[s.missileType]) s.missileType = 0;
+  // Saves from before the four-tier weapons had 3 missile types; the old Rocket is now the second tier.
+  if (s.ver !== 2) { s.missileType = (+s.missileType || 0) + 1; s.ver = 2; }
+  if (!MISSILES[s.missileType]) s.missileType = 1;
   return s;
 }
 let save;
 try { save = normSave(Object.assign({}, defaultSave, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))); } catch (e) { save = normSave({ ...defaultSave }); }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
-const player = { x: 400, y: 3000, tx: 400, ty: 3000, angle: 0, hp: 0, sh: 0, target: null, cool: 0, mcool: 0, lastHit: 0, dead: 0, ammo: 0, cdQ: 0, regen: 0, cdE: 0, boost: 0 };
+const player = { x: 400, y: 3000, tx: 400, ty: 3000, angle: 0, hp: 0, sh: 0, target: null, cool: 0, mcool: 0, lastHit: 0, dead: 0, ammo: 1, cdQ: 0, regen: 0, cdE: 0, boost: 0 };
 let enemies = [], bullets = [], effects = [], texts = [], boxes = [];
 const drone = { a: 0, x: 0, y: 0, cool: 0 };
 let stars = [];
@@ -257,8 +261,8 @@ addEventListener('keydown', e => {
   else if (k === 'j' && !hangarOpen) usePortal();
   else if (k === 'escape') { if (mapOpen) { mapOpen = false; return; } player.target = null; attacking = false; if (hangarOpen) toggleHangar(); }
   else if (k === 'control' && !e.repeat && !hangarOpen && !player.dead) toggleAttack();
-  else if (k >= '4' && k <= '6') {
-    const i = +k - 4, mt = MISSILES[i];
+  else if (k >= '5' && k <= '8') {
+    const i = +k - 5, mt = MISSILES[i];
     save.missileType = i; persist(); say(`Missile: ${mt.name} (${mprice(mt)} cr/launch)`);
   }
   else if (k === 'q' && !hangarOpen && !player.dead) {
@@ -269,7 +273,7 @@ addEventListener('keydown', e => {
     if (player.cdE > 0) say(`Overcharge ready in ${Math.ceil(player.cdE)}s`);
     else { player.cdE = 25; player.boost = 6; addText(player.x, player.y - 40, 'OVERCHARGE', '#ff9a3c'); sfx('ability'); burst(player.x, player.y, 16, '#ff9a3c', 120); }
   }
-  else if (k >= '1' && k <= '3') { player.ammo = +k - 1; say('Ammo: ' + AMMO[player.ammo].name + (AMMO[player.ammo].cost ? ` (${acost(AMMO[player.ammo])} cr/shot)` : '')); }
+  else if (k >= '1' && k <= '4') { player.ammo = +k - 1; say('Ammo: ' + AMMO[player.ammo].name + (AMMO[player.ammo].cost ? ` (${acost(AMMO[player.ammo])} cr/shot)` : '')); }
   else if (k === ' ') { e.preventDefault(); const n = nearestEnemy(); if (n) { if (player.target !== n) attacking = false; player.target = n; } }
 });
 function toggleAttack() {
@@ -289,7 +293,7 @@ function autoMissile(tgt) {
     return;
   }
   save.credits -= mprice(mt); player.mcool = stat.mcool(); persist();
-  bullets.push({ x: player.x, y: player.y, tx: tgt, dmg: mt.dmg * (0.95 + Math.random() * 0.1), from: 'p', speed: 650, color: mt.color, missile: true });
+  bullets.push({ x: player.x, y: player.y, tx: tgt, dmg: mt.dmg * costMult() * (0.95 + Math.random() * 0.1), from: 'p', speed: 650, color: mt.color, missile: true });
   tgt.aggro = true; sfx('ability'); burst(player.x, player.y, 8, mt.color, 90);
 }
 function nearestEnemy() {
@@ -454,7 +458,7 @@ function update(dt) {
     player.cool = 0.5;
     let mult = 1, ammo = AMMO[player.ammo];
     if (ammo.cost && save.credits >= acost(ammo)) { save.credits -= acost(ammo); mult = ammo.mult; }
-    else if (ammo.cost) { player.ammo = 0; say('Out of credits for ammo - switched to Standard'); }
+    else if (ammo.cost) { player.ammo = 0; say('Out of credits for ammo - switched to Pulse'); }
     const dmg = stat.dmg() * mult * (player.boost > 0 ? 2 : 1) * (0.9 + Math.random() * 0.2);
     bullets.push({ x: player.x, y: player.y, tx: tgt, dmg, from: 'p', speed: 900, color: AMMO[player.ammo].color }); sfx('laser');
     tgt.aggro = true;
@@ -809,29 +813,29 @@ function meter(y, name, v, max, color) {
   label(`${Math.max(0, Math.ceil(v))} / ${Math.ceil(max)}`, 172, y + 11, '#fff', 'bold 11px system-ui');
 }
 const SLOTS = [
-  { key: '1', name: 'Standard' }, { key: '2', name: 'Heavy' }, { key: '3', name: 'Elite' },
-  { key: '4', name: MISSILES[0].name, m: 0 }, { key: '5', name: MISSILES[1].name, m: 1 }, { key: '6', name: MISSILES[2].name, m: 2 },
-  { key: 'q', name: 'Repair', cd: () => player.cdQ, max: 30 }, { key: 'e', name: 'Overcharge', cd: () => player.cdE, max: 25 },
+  { key: '1', name: 'Pulse' }, { key: '2', name: 'Standard' }, { key: '3', name: 'Heavy' }, { key: '4', name: 'Elite' },
+  { key: '5', name: MISSILES[0].name, m: 0 }, { key: '6', name: MISSILES[1].name, m: 1 }, { key: '7', name: MISSILES[2].name, m: 2 }, { key: '8', name: MISSILES[3].name, m: 3 },
+  { key: 'q', name: 'Repair', cd: () => player.cdQ, max: 30 }, { key: 'e', name: 'Boost', cd: () => player.cdE, max: 25 },
   { key: 'j', name: 'Jump' }, { key: 'g', name: 'Map' }, { key: 'h', name: 'Hangar' },
 ];
 // Centred; slides left to clear the minimap, or sits above it when there is no room beside it.
 function slotRect(i) {
-  const s = 46, g = 3, total = SLOTS.length * (s + g) - g, m = miniRect();
+  const g = 3, s = Math.max(32, Math.min(46, Math.floor((cv.width - 16) / SLOTS.length) - g)), total = SLOTS.length * (s + g) - g, m = miniRect();
   const centred = Math.round((cv.width - total) / 2), beside = m.x - 9 - total, fits = beside >= 8;
   return { x: (fits ? Math.min(centred, beside) : centred) + i * (s + g), y: fits ? cv.height - s - 14 : m.y - 30 - s, w: s, h: s };
 }
 function hotbar() {
   SLOTS.forEach((sl, i) => {
     const r = slotRect(i), isM = sl.m !== undefined;
-    const on = i < 3 ? player.ammo === i : isM ? save.missileType === sl.m : sl.key === 'e' ? player.boost > 0 : sl.key === 'q' && player.regen > 0;
+    const on = i < 4 ? player.ammo === i : isM ? save.missileType === sl.m : sl.key === 'e' ? player.boost > 0 : sl.key === 'q' && player.regen > 0;
     panel(r.x, r.y, r.w, r.h);
     if (on) { ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); }
-    if (i < 3) { ctx.fillStyle = AMMO[i].color; for (const dx of [-7, 5]) ctx.fillRect(r.x + r.w / 2 + dx, r.y + 14, 3, 20); }
+    if (i < 4) { ctx.fillStyle = AMMO[i].color; for (const dx of [-7, 5]) ctx.fillRect(r.x + r.w / 2 + dx, r.y + 14, 3, 20); }
     else if (isM) {
       ctx.fillStyle = MISSILES[sl.m].color; ctx.fillRect(r.x + r.w / 2 - 2, r.y + 12, 4, 18);
       label(mprice(MISSILES[sl.m]) + 'cr', r.x + r.w - 4, r.y + 13, '#ffd24a', 'bold 10px system-ui', 'right');
     }
-    else label({ q: 'âœš', e: 'âš¡', j: 'â—Ž', g: 'â—ˆ', h: 'âŒ‚' }[sl.key], r.x + r.w / 2, r.y + 31, '#9fe0ff', '20px system-ui');
+    else label({ q: '\u271a', e: '\u26a1', j: '\u25ce', g: '\u25c8', h: '\u2302' }[sl.key], r.x + r.w / 2, r.y + 31, '#9fe0ff', '20px system-ui');
     label(sl.key.toUpperCase(), r.x + 5, r.y + 13, '#fff', 'bold 11px system-ui', 'left');
     label(sl.name, r.x + r.w / 2, r.y + r.h - 5, isM ? MISSILES[sl.m].color : '#9fc4e0', '9px system-ui');
     const cd = isM ? (on ? player.mcool : 0) : sl.cd ? sl.cd() : 0;
