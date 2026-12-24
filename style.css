@@ -20,3 +20,5 @@ canvas#game{display:block;width:100vw;height:100vh;cursor:crosshair}
 .card{background:#0f1d33;border-color:#2c5478;border-radius:2px}
 .card button,#hclose{background:linear-gradient(#2f86d6,#1b4f86);border-radius:2px}
 .card button:disabled{background:#2a3346}
+.card.wide{grid-column:1/-1}
+.card .prev{display:block;width:100%;max-width:160px;margin-bottom:6px;border-radius:2px}
