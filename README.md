@@ -29,13 +29,13 @@ Live: https://starfall-drift.jovefernandez.workers.dev
 | Hold left mouse button | Keep flying toward the cursor (follows it while held; release to stop updating) |
 | Left click on enemy | Select it as target (no auto-fire, no auto-chase) |
 | Ctrl | Start/stop auto-attack with lasers on the selected target (range 400); stops when the target dies/changes, or on Esc |
-| 4 / 5 / 6 | Select missile type: Rocket, Seeker, Warhead (fired automatically every cooldown while attacking) |
+| 5 / 6 / 7 / 8 | Select missile type: Dart, Rocket, Seeker, Warhead (fired automatically every cooldown while attacking) |
 | Click on minimap | Fly to that position |
 | Space | Select nearest enemy |
 | J | Jump through a nearby portal |
 | G | World map: sector graph with portal arrows, your current sector, level locks and boss-tier sectors (also the Map button; G / Esc / click closes) |
 | H | Open/close hangar |
-| 1 / 2 / 3 | Ammo: Standard (free), Heavy (x2 damage, 2 cr/shot), Elite (x3 damage, 5 cr/shot) |
+| 1 / 2 / 3 / 4 | Laser ammo: Pulse (x0.5 damage, free), Standard (x1, 1 cr/shot), Heavy (x1.5, 2 cr/shot), Elite (x2, 4 cr/shot); costs scale with ship tier |
 | Q | Repair: timed regeneration, 8 s at 5% hull/s (30 s cooldown); the "Repair Rate" hangar upgrade adds +25% HP/s per level (per ship) |
 | E | Overcharge: double laser damage for 6 s (25 s cooldown) |
 | Esc | Clear target and stop attacking / close hangar |
@@ -54,5 +54,5 @@ Live: https://starfall-drift.jovefernandez.workers.dev
 - Hangar: buy/equip six ships (Scout 0, Striker 4k, Dreadnought 30k, Corsair 150k, Warlord 700k, Titan 3M credits). Each ship has its own silhouette, engine layout/colors and size (Scout smallest, Titan largest), previewed in the hangar. Upgrades (laser +15%, hull and shield +15%, engines +6%, missile reload -8%, repair rate +25% per level, max level 12) are stored per ship, start at 0 on a new ship, cost scales with ship tier and level (Scout laser level 1 costs 48, Titan 216,000), and the hangar shows a stats panel plus current -> next values. A fully upgraded ship is roughly a match for the next ship's base stats. Old saves move their upgrades onto the equipped ship. Holding the left mouse button on the minimap also keeps steering the ship.
 - Minimap, shields that regenerate out of combat, a repair station on Sector Alpha (hull and shield refill inside the dashed ring), respawn on death (10% credit penalty).
 - Clicking empty space only moves the ship; the selected target stays selected until you pick another enemy, it dies, or you press Esc. Attacking is toggled with Ctrl.
-- Missiles: three types (Rocket, Seeker, Warhead - increasing price and damage) chosen with 4/5/6. Like ammo, there is no stock: each launch charges its price in credits automatically (if you can't afford it, no missile fires and a hint appears). They launch every cooldown at your target (only while attacking, in range 600, never inside demilitarized zones); the Missile Reload upgrade in the hangar shortens the cooldown.
+- Missiles: four types (Dart 150 damage, Rocket 300, Seeker 450, Warhead 600 - x1, x2, x3, x4 - for 5, 12, 24 and 40 credits per launch; both damage and price scale with ship tier) chosen with 5/6/7/8. Old saves map their selected missile to the next tier up (old Rocket = new Rocket). Like ammo, there is no stock: each launch charges its price in credits automatically (if you can't afford it, no missile fires and a hint appears). They launch every cooldown at your target (only while attacking, in range 600, never inside demilitarized zones); the Missile Reload upgrade in the hangar shortens the cooldown.
 - Progress is saved in `localStorage`. Use **Export save** / **Import save** in the hangar (H) to back it up to a JSON file or restore it.
