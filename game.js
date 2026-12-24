@@ -83,8 +83,8 @@ const ENEMY_TYPES = {
 // NPC classes: common (base table), boss and uber variants are generated from it with the same behavior, bigger, tougher, far richer.
 const NPC_CLASSES = [
   null,
-  { id: 'boss', prefix: 'boss_', label: 'Boss', hp: 2, dmg: 2, reward: 5, xpr: 4, size: 1.35, respawn: 12000 },
-  { id: 'uber', prefix: 'uber_', label: 'Uber', hp: 4, dmg: 3, reward: 12, xpr: 10, size: 1.7, respawn: 20000 },
+  { id: 'boss', prefix: 'boss_', label: 'Boss', hp: 9, dmg: 2.5, reward: 6, xpr: 5, size: 1.35, respawn: 12000 },
+  { id: 'uber', prefix: 'uber_', label: 'Uber', hp: 40, dmg: 5, reward: 15, xpr: 25, size: 1.7, respawn: 20000 },
 ];
 for (const k of Object.keys(ENEMY_TYPES)) {
   if (k === 'overlord') continue;
