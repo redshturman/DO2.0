@@ -8,9 +8,9 @@ const SAVE_KEY = 'starfall-drift-save-v1';
 // ---------- data ----------
 const SHIPS = [
   { name: 'Scout',       hp: 1000,  speed: 220, dmg: 40,   price: 0,       size: 1.0, upBase: 40,     color: '#4da3ff', engines: [0],                     flame: '90,190,255' },
-  { name: 'Striker',     hp: 2500,  speed: 250, dmg: 100,  price: 4000,    size: 1.2, upBase: 250,    color: '#58e08a', engines: [-.4, .4],               flame: '110,255,160' },
+  { name: 'Striker',     hp: 2500,  speed: 250, dmg: 100,  price: 4000,    size: 1.2, upBase: 250,    color: '#58e08a', engines: [-.3, .3],               flame: '110,255,160' },
   { name: 'Dreadnought', hp: 6000,  speed: 240, dmg: 250,  price: 30000,   size: 1.45, upBase: 1800,  color: '#ff7a4d', engines: [-.55, 0, .55],          flame: '255,150,80' },
-  { name: 'Corsair',     hp: 14000, speed: 270, dmg: 600,  price: 150000,  size: 1.7, upBase: 9000,   color: '#c58bff', engines: [-.5, .5],               flame: '200,140,255' },
+  { name: 'Corsair',     hp: 14000, speed: 270, dmg: 600,  price: 150000,  size: 1.7, upBase: 9000,   color: '#c58bff', engines: [-.8, .8],               flame: '200,140,255' },
   { name: 'Warlord',     hp: 32000, speed: 250, dmg: 1400, price: 700000,  size: 2.0, upBase: 40000,  color: '#ffd24a', engines: [-.7, -.25, .25, .7],    flame: '255,215,90' },
   { name: 'Titan',       hp: 75000, speed: 260, dmg: 3200, price: 3000000, size: 2.4, upBase: 180000, color: '#ff4d6a', engines: [-.8, -.4, 0, .4, .8],   flame: '255,90,110' },
 ];
@@ -352,8 +352,9 @@ function previewShip(i, w, h) {
   const keep = ctx; ctx = cvp.getContext('2d');
   const s = SHIPS[i];
   ctx.save(); ctx.fillStyle = '#070d1c'; ctx.fillRect(0, 0, w, h);
-  engine({ x: w / 2, y: h / 2, angle: 0 }, 8.5 * s.size, s.flame, 0, s.engines, true);
-  drawHull(w / 2, h / 2, 0, 8.5 * s.size, s.name, s.color, 0);
+  const A = SHIP_ART[i], pts = A.parts.flatMap(p => p[0]), maxY = Math.max(...pts.map(p => Math.abs(p[1]))), maxX = Math.max(...pts.map(p => p[0])), minX = -A.tail * 1.4 - .8;
+  const pr = Math.min((h - 12) / (2 * maxY), (w - 14) / (maxX - minX)) * (.82 + .18 * s.size / 2.4), ox = w / 2 - (maxX + minX) / 2 * pr;  engine({ x: ox, y: h / 2, angle: 0 }, pr, s.flame, 0, s.engines, true, SHIP_ART[i].tail);
+  drawHull(ox, h / 2, 0, pr, s.name, s.color, 0);
   ctx.restore(); ctx = keep;
   return cvp;
 }
@@ -363,7 +364,7 @@ function renderHangar() {
   SHIPS.forEach((s, i) => {
     const owned = save.owned.includes(i), cur = save.ship === i;
     const d = document.createElement('div'); d.className = 'card';
-    d.appendChild(previewShip(i, 160, 96));
+    d.appendChild(previewShip(i, 220, 120));
     const tot = owned ? Object.values(save.up[i]).reduce((a, b) => a + b, 0) : 0;
     d.insertAdjacentHTML('beforeend', `<b style="color:${s.color}">${s.name}</b>Hull ${s.hp.toLocaleString()} · Shield ${(s.hp / 2).toLocaleString()}<br>Speed ${s.speed} · Laser ${s.dmg}<br>` + (owned ? `Upgrades ${tot}/${MAX_UP * UPGRADES.length}<br>` : ''));
     const b = document.createElement('button');
@@ -614,44 +615,73 @@ const HULLS = {
   warden:      [[1.1, .4], [.9, .95], [0, .75], [-.3, 1.25], [-1.1, .9], [-.9, .3]],
   overlord:    [[1.2, .2], [1.5, .75], [.4, .6], [.3, 1.3], [-.4, .95], [-1.1, 1.35], [-1, .5], [-1.4, .2]],
 };
-// Player ships: per-tier layered vector designs (units of r, nose toward +x). wings/fus are half outlines mirrored over the x axis.
+// Player ships: original angular designs, one distinct silhouette per tier (units of r, nose toward +x).
+// Each part is a half outline (y >= 0) mirrored across the x axis: [points, shade 0..1, kind]. kind 'a' = accent colour, 'd' = dark recess.
 const SHIP_ART = [
-  { fus: [[1.7, 0], [.9, .2], [-.4, .3], [-1, .22], [-1, 0]], wings: [[[.3, .2], [-.3, 1.0], [-.95, 1.05], [-.7, .25]]], pods: [], nz: [0] },
-  { fus: [[1.8, 0], [.8, .28], [-.5, .38], [-1.05, .3], [-1.05, 0]], wings: [[[.7, .25], [.2, 1.05], [-.5, 1.25], [-.95, .5]], [[.1, .3], [-.5, .75], [-.9, .45]]], pods: [[.5, .62, .7, .09]], nz: [-.4, .4] },
-  { fus: [[1.7, 0], [1, .3], [-.3, .48], [-1.15, .42], [-1.15, 0]], wings: [[[.6, .3], [.4, 1.35], [-.3, 1.4], [-1, .6]]], pods: [[.7, .85, .9, .12], [.5, 1.2, .6, .09]], nz: [-.55, 0, .55] },
-  { fus: [[2, 0], [1.1, .22], [.1, .4], [-1, .38], [-1.2, .2], [-1.2, 0]], wings: [[[.9, .2], [.1, .7], [.5, 1.7], [-.3, 1.5], [-.5, .8], [-1.1, .65]], [[-.2, .5], [-.8, 1.15], [-1.15, .85], [-.9, .4]]], pods: [[1, 1.0, .9, .09]], nz: [-.5, .5] },
-  { fus: [[1.7, .16], [1.45, .5], [.4, .6], [-.9, .62], [-1.3, .45], [-1.3, 0]], wings: [[[.9, .55], [.8, 1.55], [-.2, 1.85], [-.9, 1.5], [-.5, .7]], [[.1, .6], [-.4, 1.2], [-1.3, 1.1], [-1.1, .55]]], pods: [[.9, 1.0, 1.0, .13], [.7, 1.5, .8, .1]], nz: [-.7, -.25, .25, .7] },
-  { fus: [[1.9, .2], [1.6, .55], [.6, .7], [-.9, .75], [-1.5, .55], [-1.5, 0]], wings: [[[1, .7], [1.0, 1.8], [.1, 2.1], [-.6, 1.8], [-.4, .8]], [[.2, .7], [-.5, 1.6], [-1.5, 1.45], [-1.4, .65]], [[-.2, .6], [-1, 2.0], [-1.6, 1.9], [-1.5, .9]]], pods: [[1.1, 1.2, 1.1, .14], [.8, 1.7, .9, .11], [.4, .45, 1.3, .1]], nz: [-.8, -.4, 0, .4, .8] },
+  { tail: 1, cx: .95, parts: [ // Scout: needle fighter
+    [[[2.1, 0], [.5, .14], [-.9, .2], [-1, 0]], .62],
+    [[[.1, .14], [-.55, .95], [-.95, .95], [-.8, .2]], .45],
+    [[[-.35, .55], [-.65, .95], [-.9, .95], [-.75, .55]], .5, 'a'],
+    [[[1, .1], [.7, .42], [.55, .1]], .4]] },
+  { tail: 1.05, cx: .75, parts: [ // Striker: arrowhead with forward-swept wings
+    [[[-.2, .28], [.85, 1.3], [.55, 1.3], [-.95, .75], [-.95, .28]], .42],
+    [[[.35, .6], [.85, 1.3], [.62, 1.3], [.15, .6]], .5, 'a'],
+    [[[1.8, 0], [.45, .3], [-.8, .32], [-1.05, 0]], .6],
+    [[[-.7, .3], [-1.0, .62], [-1.1, .3]], .38]] },
+  { tail: 1.2, cx: .55, parts: [ // Dreadnought: heavy delta wing
+    [[[1.25, 0], [-1.15, 1.6], [-1.25, 1.1], [-1.25, 0]], .4],
+    [[[.55, .28], [-.9, 1.25], [-1.05, .9], [-.4, .3]], .5, 'a'],
+    [[[-.7, .8], [-1.05, 1.2], [-1.2, .9], [-1.2, .65]], .22, 'd'],
+    [[[1.75, 0], [.3, .3], [-1.15, .38], [-1.25, 0]], .62]] },
+  { tail: 1.2, cx: 1.0, parts: [ // Corsair: twin-boom split hull
+    [[[.2, .25], [.2, .7], [-.7, .7], [-.7, .25]], .38],
+    [[[2.0, .78], [1.5, .55], [-1.1, .55], [-1.25, .8], [-1.1, 1.05], [1.0, 1.05]], .5],
+    [[[1.5, .75], [.1, .8], [.1, .9], [1.4, .92]], .6, 'a'],
+    [[[1.25, 0], [.3, .4], [-.9, .45], [-1.15, 0]], .62],
+    [[[-.2, 1.05], [-.5, 1.65], [-1.0, 1.65], [-.9, 1.05]], .32]] },
+  { tail: 1.25, cx: .75, parts: [ // Warlord: crescent winged cruiser
+    [[[.2, .45], [.5, 1.2], [1.35, 2.15], [.8, 2.1], [-.3, 1.5], [-1.0, .9], [-.8, .45]], .38],
+    [[[.5, .7], [.75, 1.3], [1.2, 1.95], [.9, 1.9], [.3, 1.35]], .5, 'a'],
+    [[[-.5, 1.0], [-1.0, 1.0], [-1.2, 1.4], [-.8, 1.4]], .24, 'd'],
+    [[[1.6, 0], [.9, .4], [-1, .55], [-1.45, .3], [-1.45, 0]], .62],
+    [[[-1.0, .55], [-1.6, .85], [-1.5, .4]], .36]] },
+  { tail: 1.75, cx: .95, parts: [ // Titan: capital carrier
+    [[[1.1, 1.05], [-.9, 1.15], [-1.4, 1.05], [-1.35, 1.95], [-.4, 2.05], [.9, 1.8]], .34],
+    [[[.8, 1.15], [-.7, 1.2], [-.7, 1.8], [.7, 1.65]], .22, 'd'],
+    [[[-.9, 1.15], [-1.25, 1.15], [-1.25, 1.9], [-.9, 1.95]], .48, 'a'],
+    [[[2.1, 0], [1.8, .45], [.8, .95], [-1.2, 1.05], [-1.75, .7], [-1.75, 0]], .55],
+    [[[.9, .5], [-.5, .6], [-.5, .3], [.9, .3]], .3, 'd'],
+    [[[.2, .28], [-.6, .3], [-.6, 0], [.2, 0]], .72]] },
 ];
 function shipArt(r, tier, color) {
-  const A = SHIP_ART[tier], mir = (poly) => poly.concat(poly.slice().reverse().map(([px, py]) => [px, -py]));
-  const path = (poly, k = 1) => { ctx.beginPath(); poly.forEach(([px, py], i) => ctx[i ? 'lineTo' : 'moveTo'](px * r * k, py * r * k)); ctx.closePath(); };
-  const wing = ctx.createLinearGradient(0, -r * 2, 0, r * 2);
-  wing.addColorStop(0, '#3a4560'); wing.addColorStop(.5, '#8a97b3'); wing.addColorStop(1, '#3a4560');
-  A.wings.forEach((w, wi) => {
-    const poly = mir(w);
-    path(poly); ctx.fillStyle = wi ? '#2c3550' : wing; ctx.fill(); ctx.strokeStyle = '#080c14'; ctx.lineWidth = Math.max(1, r * .08); ctx.stroke();
-    path(poly, .72); ctx.fillStyle = color; ctx.globalAlpha = .28 + wi * .08; ctx.fill(); ctx.globalAlpha = 1; // accent panel
-    ctx.strokeStyle = '#ffffff30'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(w[0][0] * r, w[0][1] * r); ctx.lineTo(w[1][0] * r, w[1][1] * r); ctx.moveTo(w[0][0] * r, -w[0][1] * r); ctx.lineTo(w[1][0] * r, -w[1][1] * r); ctx.stroke();
-  });
-  for (const [px, py, len, wd] of A.pods) for (const sy of [-1, 1]) { // weapon pods with glowing muzzles
-    ctx.fillStyle = '#20283a'; ctx.fillRect((px - len) * r + r * .6, sy * py * r - wd * r, len * r, wd * r * 2);
-    ctx.fillStyle = color; ctx.fillRect((px - len) * r + r * .6 + len * r - r * .1, sy * py * r - wd * r * .6, r * .12, wd * r * 1.2);
+  const A = SHIP_ART[tier];
+  const trace = (pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x * r, y * r)); ctx.closePath(); };
+  const metal = (s, k) => { const v = Math.round(Math.min(1, s * k) * 150 + 22); return `rgb(${v},${v + 6},${v + 16})`; };
+  const lw = Math.max(1, r * .06);
+  for (const [half, shade, kind] of A.parts) {
+    const mirrored = half.map(([x, y]) => [x, -y]);
+    // Light from the upper left: the y<0 half is lit, the y>0 half is shaded.
+    for (const [pts, k] of [[half, .72], [mirrored, 1.2]]) {
+      trace(pts);
+      ctx.fillStyle = kind === 'a' ? color : metal(shade, k); ctx.globalAlpha = kind === 'a' ? .55 + .3 * (k > 1) : 1; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#05080e'; ctx.lineWidth = lw; ctx.stroke();
+      if (k > 1) { ctx.strokeStyle = 'rgba(210,228,255,.55)'; ctx.lineWidth = Math.max(.8, r * .035); ctx.beginPath(); pts.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x * r, y * r)); ctx.stroke(); }
+    }
   }
-  for (const oy of A.nz) { ctx.fillStyle = '#10141f'; ctx.fillRect(-r * 1.25, oy * r * .9 - r * .1, r * .3, r * .2); } // nozzles
-  const fus = mir(A.fus), body = ctx.createLinearGradient(0, -r * .7, 0, r * .7);
-  body.addColorStop(0, '#e8eefc'); body.addColorStop(.5, '#7c89a6'); body.addColorStop(1, '#2b3347');
-  path(fus); ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = '#080c14'; ctx.lineWidth = Math.max(1, r * .09); ctx.stroke();
-  ctx.fillStyle = color; ctx.globalAlpha = .85; ctx.fillRect(-r * .9, -r * .05, r * 1.2, r * .1); ctx.globalAlpha = 1; // centre stripe
-  ctx.strokeStyle = '#0006'; ctx.lineWidth = 1; ctx.beginPath();
-  for (let i = 0; i < 2 + tier; i++) { const px = -r * .9 + i * r * .32; ctx.moveTo(px, -r * .3); ctx.lineTo(px, r * .3); } ctx.stroke(); // panel lines
-  const cx = r * (.55 + tier * .02), cg = ctx.createRadialGradient(cx, -r * .06, 0, cx, 0, r * .4);
-  cg.addColorStop(0, '#ffffff'); cg.addColorStop(.4, '#7fe0ff'); cg.addColorStop(1, '#14507a');
-  ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(cx, 0, r * (.4 + tier * .02), r * .17, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#080c14'; ctx.lineWidth = 1; ctx.stroke();
-  const on = Math.sin(performance.now() / 180 + tier) > 0, tip = A.wings[0][Math.min(2, A.wings[0].length - 1)];
-  for (const sy of [-1, 1]) { ctx.fillStyle = on ? (sy > 0 ? '#ff4d4d' : '#4dff7a') : '#333'; ctx.beginPath(); ctx.arc(tip[0] * r, sy * tip[1] * r, Math.max(1.5, r * .09), 0, 7); ctx.fill(); }
-}
-function drawHull(x, y, a, r, key, color) {
+  // panel lines
+  ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let i = 0; i < 3 + tier; i++) { const px = -r * A.tail * .9 + i * r * .42; ctx.moveTo(px, -r * .22); ctx.lineTo(px, r * .22); }
+  ctx.stroke();
+  // nozzles
+  ctx.fillStyle = '#0a0d14';
+  const nz = SHIPS[tier].engines; for (const oy of nz) ctx.fillRect(-r * A.tail * 1.02, oy * r * .9 - r * .08, r * .14, r * .16);
+  // cockpit slit
+  const cx = A.cx * r, s = r * (.5 + tier * .04);
+  ctx.fillStyle = '#071722'; ctx.beginPath(); ctx.moveTo(cx + s * .5, 0); ctx.lineTo(cx, -r * .09); ctx.lineTo(cx - s * .5, 0); ctx.lineTo(cx, r * .09); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#6fd2ff'; ctx.lineWidth = Math.max(.8, r * .04); ctx.beginPath(); ctx.moveTo(cx + s * .5, 0); ctx.lineTo(cx, -r * .09); ctx.lineTo(cx - s * .5, 0); ctx.stroke();
+  // faint accent engine glow
+  glow(-r * A.tail * .95, 0, r * .5, '120,190,255', .18);
+}function drawHull(x, y, a, r, key, color) {
   const half = HULLS[key] || HULLS.drone;
   const sTier = SHIPS.findIndex(s => s.name === key);
   if (sTier >= 0) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); shipArt(r, sTier, color); ctx.restore(); return; }
@@ -688,24 +718,24 @@ function drawHull(x, y, a, r, key, color) {
 }
 // Engine flame, only while the ship is actually moving (tracked per object, render-only).
 const lastPos = new WeakMap();
-function engine(o, r, rgb, t, offs = [0], force = false) {
+function engine(o, r, rgb, t, offs = [0], force = false, tail = 1) {
   const p = lastPos.get(o);
   lastPos.set(o, { x: o.x, y: o.y });
   if (!force && (!p || Math.hypot(o.x - p.x, o.y - p.y) < .2)) return;
   const len = r * (1.5 + Math.sin(t * 30) * .25), many = offs.length > 2, fw = r * (many ? .17 : .3);
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   ctx.translate(o.x, o.y); ctx.rotate(o.angle);
-  const g = ctx.createLinearGradient(-r, 0, -r - len, 0);
+  const g = ctx.createLinearGradient(-r * tail, 0, -r * tail - len, 0);
   g.addColorStop(0, `rgba(${rgb},.9)`); g.addColorStop(1, `rgba(${rgb},0)`);
   for (const oy of offs) {
     const yy = oy * r * .9;
-    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-r * .8, yy + fw); ctx.lineTo(-r - len, yy); ctx.lineTo(-r * .8, yy - fw); ctx.fill();
-    glow(-r * .9, yy, r * (many ? .35 : .6), rgb, .6);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-r * tail * .9, yy + fw); ctx.lineTo(-r * tail - len, yy); ctx.lineTo(-r * tail * .9, yy - fw); ctx.fill();
+    glow(-r * tail, yy, r * (many ? .3 : .45), rgb, .45);
   }
   ctx.restore();
   if (o === player && !force && Math.random() < .6) {
     const oy = offs[Math.floor(Math.random() * offs.length)] * r * .9, ca = Math.cos(o.angle), sa = Math.sin(o.angle);
-    parts.push({ x: o.x - ca * r - sa * oy, y: o.y - sa * r + ca * oy, vx: -ca * 80 + (Math.random() - .5) * 30, vy: -sa * 80 + (Math.random() - .5) * 30, t: .35, m: .9, c: `rgb(${rgb})` });
+    parts.push({ x: o.x - ca * r * tail - sa * oy, y: o.y - sa * r * tail + ca * oy, vx: -ca * 80 + (Math.random() - .5) * 30, vy: -sa * 80 + (Math.random() - .5) * 30, t: .35, m: .9, c: `rgb(${rgb})` });
   }
 }function bar(x, y, w, f, c, h = 4) {
   ctx.fillStyle = '#000b'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
@@ -801,7 +831,7 @@ function render() {
     if (tag) label('[' + tag + ']', e.x, e.y + R + 44 + cls, tc, 'bold 11px system-ui');
   }  if (!player.dead) {
     const PS = SHIPS[save.ship], PR = stat.radius() , PW = PR * 1.6 + 16;
-    engine(player, PR, PS.flame, t, PS.engines);
+    engine(player, PR, PS.flame, t, PS.engines, false, SHIP_ART[SHIPS.indexOf(PS)].tail);
     if (player.boost > 0) glow(player.x, player.y, PR * 2.6, '255,150,50', .5);
     if (player.lastHit < .25 && player.sh > 0) {
       glow(player.x, player.y, PR * 2.2, '80,170,255', .45);
